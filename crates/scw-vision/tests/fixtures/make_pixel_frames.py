@@ -5,7 +5,7 @@
 #
 #   python3 make_pixel_frames.py OUTDIR COUNT SEED WIDTH HEIGHT
 #
-# pixel/frames/ came from seeds 2-9 at 2560x1440 and 21 at 1920x1080 (8
+# pixel/images/ came from seeds 2-9 at 2560x1440 and 21 at 1920x1080 (8
 # frames each, 6 for seed 21), with Pillow 13 and Ubuntu 24.04's fonts.
 import random, sys, os
 from PIL import Image, ImageDraw, ImageFont, ImageFilter

@@ -1,4 +1,4 @@
-# IRIS 2.2's own answers on pixel/frames/, for tests/pixel_golden.rs: the
+# IRIS 2.2's own answers on pixel/images/, for tests/pixel_golden.rs: the
 # reference bench (iris22_bench, IRIS's classes unchanged) run over the
 # synthetic frames. Raw tensors are kept as SHA-1 hashes.
 #
@@ -11,7 +11,7 @@
 import hashlib, json, os, random, struct, subprocess, sys, tempfile
 
 here = os.path.dirname(os.path.abspath(__file__))
-frames = os.path.join(here, "pixel", "frames")
+frames = os.path.join(here, "pixel", "images")
 bench = sys.argv[1:]
 tmp = tempfile.mkdtemp()
 
