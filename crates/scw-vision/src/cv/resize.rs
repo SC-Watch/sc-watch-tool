@@ -330,6 +330,22 @@ pub fn resize_area_to(src: &Image<u8>, dw: usize, dh: usize) -> Image<u8> {
 fn area_fast(src: &Image<u8>, dw: usize, dh: usize, ix: usize, iy: usize) -> Image<u8> {
     let cn = src.channels;
     let mut out = Image::new(dw, dh, cn);
+    if ix == 2 && iy == 2 && matches!(cn, 1 | 3 | 4) {
+        // The same sums as below, row by row: IRIS 2.2's finder halves every
+        // frame this way.
+        for dy in 0..dh {
+            let (r0, r1) = (src.row(2 * dy), src.row(2 * dy + 1));
+            for (dx, px) in out.row_mut(dy).chunks_exact_mut(cn).enumerate() {
+                let (a, b) = (2 * dx * cn, (2 * dx + 1) * cn);
+                for (c, o) in px.iter_mut().enumerate() {
+                    let sum =
+                        r0[a + c] as u32 + r0[b + c] as u32 + r1[a + c] as u32 + r1[b + c] as u32;
+                    *o = ((sum + 2) >> 2) as u8;
+                }
+            }
+        }
+        return out;
+    }
     let area = (ix * iy) as i64;
     let scale = 1.0f32 / area as f32;
     for dy in 0..dh {

@@ -72,3 +72,7 @@ dist-licenses.html
 # The Rust port's build output
 # --------------------------------------------------------------------------
 /target/
+
+# The IRIS 2.2 reference bench's .NET build output (PORT.md)
+crates/scw-vision/tests/fixtures/iris22_bench/bin/
+crates/scw-vision/tests/fixtures/iris22_bench/obj/
