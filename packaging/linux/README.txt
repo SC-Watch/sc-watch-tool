@@ -103,6 +103,16 @@ CHAT, AND THE OCR READER
   nothing; with it the focus key reads the centre of the screen and the
   dual key reads both. There is no 'iris+ocr': it reads as 'iris'.
 
+THE NAME READER: IRIS 2.2
+
+  This build reads names with IRIS 2.2.0's new reader - two small networks,
+  one that finds each name plate and its rows, one that reads a whole row.
+  It should read names over bright ground, red names and names wrapped onto
+  two or three rows that the old reader missed. The start-up lines say
+  "reading with IRIS 2.2's finder and reader (8-bit)". To compare with the
+  reader from before: Settings > IRIS reader > IRIS reader version: '2.1',
+  then restart the watcher; '2.2' goes back.
+
 HDR
 
   Nothing to set. With HDR on, KDE Plasma converts the screen to SDR
