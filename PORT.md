@@ -12,6 +12,7 @@ it - or against OpenCV and IRIS, which it was itself checked against.
 |---|---|---|
 | 0 | Groundwork on the Windows PC: the corpus, the parity tools, IRIS's reference readings | in progress |
 | 1 | `scw-vision`: the image functions, the IRIS letter reader and nameplate finder, a replay tool | **done** - exact on every reference, end to end |
+| 1b | IRIS 2.2's reader (`scw_vision::pixel`): its finder and reader networks in 8 bits, the plate read around them | **done** - identical to IRIS 2.2's own C# on every synthetic case (below); the default `iris` reader, 2.1 a setting away; real frames next |
 | 2 | The watcher on Windows: capture (with HDR), keys, store, RSI client, audio | **capture, keys, the JSON config files, audio, report flags, sc-watch.db, watchlist.db, the RSI client with its cache and HTTPS, sharing, housekeeping and settings done**; **the watcher done** (the `sc-watch-watcher` program, IRIS reader only: whole sessions identical to watch.py on 122 real frames); **the page's server done** (`sc-watch-ui`: every route identical to ui_server.py, and on the real data) |
 | 2a | The mining overlay (IRIS's), on the phase 1 and 2 pieces | **under way**: plan below; steps 1-5 **done**: the reading logic, the reader and the tracker identical to IRIS's own C#; the live loop, the settings and the pause key; the overlay window on Windows and on Linux (Wayland layer shell, X11); its state on the page |
 | 3 | One process and the page | **done**: `sc-watch` runs the watcher and the page in one process - restarts and settings without files, one lookup client, the page told of every commit; identical to watch.py + ui_server.py on real frames |
@@ -418,6 +419,117 @@ Deliberately different in the page's server:
   had an error (HTTP 500)"), not urllib's "HTTP Error 500: <reason>".
 - A share export's zip is this compressor's bytes; what is inside is the
   same.
+
+## IRIS 2.2's reader (phase 1b)
+
+IRIS 2.2.0 (2026-12-02, commit 49491d3) replaced the name reader phase 1
+ported. Gone: the masks, the line finder and its pairs, the letter model,
+the O/0 and `_`/`-` rules and the ink colour. In their place, two small
+networks that IRIS runs in 8 bits:
+
+- **The finder** (finder-R9f.bin, 9 layers, 32k weights) looks at the
+  picture at half its 1440-line size and, per 4 x 4 cell, gives a heat (a
+  distance line here), its box, whether a speed group follows, how many
+  name rows sit above (0-3), where the name starts and the distance ends,
+  and each row's left, right and cap - each end then looked for again in a
+  window around it.
+- **The reader** (reader-B2-x1.bin, 9 layers, 1.75M weights) reads one row,
+  cut around its letters and sized to 24 rows, into a letter or CTC's blank
+  per column, over `A-Z 0-9 _-.kms[]/ ()"`: names and distance lines alike.
+- **A plate's read** (PixelReadPath): the finder again on a 27 x 10.5 line
+  window round the plate, the distance line read and checked
+  (`^\d{1,4}\.\d(k?m)` and every letter 5 nats sure), the name row read (5
+  nats), the rows above a wrapped name read and joined while their tint
+  matches, the handle's shape checked (NameRules), its colour (white, green,
+  red) from the text against the ring of background round it (RowColour).
+
+Its release notes: names read over bright ground, red names and wrapped
+names that 2.1 missed, chromatic aberration no longer needs to be off,
+about 30% less CPU and memory, and an AVX2 processor required.
+
+Unchanged in 2.2, so nothing to do: the mining reader (Core/Mining is
+untouched; MiningWorker only keeps fewer crops) and the scan geometry (the
+context padding's constants are the old defaults). IRIS's own app changes
+have no counterpart here: its keyboard hook now runs only while the game or
+IRIS is in front (sc-watch hooks nothing: GetAsyncKeyState), the diagnostic
+view, the developer trace setting, the AVX2 check at start, the panel's
+status rows.
+
+**The port** (`scw_vision::pixel`): the model files and calibrations read
+and checked as IRIS does; the 8-bit convolutions (Quant8) with an AVX2
+kernel that is IRIS's (`vpmaddubsw`/`vpmaddwd`; IRIS refuses weights that
+could saturate the int16 pair, so its sums are exact integers) and a plain
+one giving the same integers; the epilogues in IRIS's order of operations,
+rounding as `vcvtps2dq` does; PlateFinder, PixelReader, RowColour,
+NameRules and PixelReadPath. `pixel::frame` reads a frame as sc-watch
+needs: the finder over the scan area (ScanWorker.ScanByFinder), the plates
+IRIS would start tracking (a name row, a score of 0.5 or more, the centre
+in the scan region) in IRIS's order, each read from IRIS's own crop for a
+new plate (RegionPlanner.CropAt). Deliberately not IRIS: IRIS starts at most
+three plates a pass and then follows and votes on each over time; sc-watch
+reads every plate of each burst frame and votes the burst, as it always has.
+`pipeline::PixelFrameReader` gives the same `FrameRead` as the 2.1 reader:
+a name read is a contact, its range from the distance line's text, sorted
+by `classify_name`; a plate not read counts under IRIS's reason (`nodist`,
+`nopxdist`, `nothing`, `lowmargin`, `multirow`, `multiword`, `notoneword`,
+`badchars`, `short`, `toolong`, `edgehyphen`).
+
+**In the watcher**: `iris_reader` (this port only, Settings > IRIS reader):
+`2.2`, the default, or `2.1` - the letter reader, as the Python reads. The
+banner says which. `scw-replay --iris 2.2|2.1` (`--as-python` is 2.1).
+
+**Held to IRIS's own C#.** `tests/fixtures/iris22_bench` runs IRIS 2.2's
+Core classes, unchanged, under .NET 10, and writes every number so it can be
+compared to the bit. No game frames on a CI box, so synthetic ones
+(make_pixel_frames.py: name rows over a distance line, Linux fonts, dark,
+bright, noisy and patchy grounds, 1080 to 1440 lines, white, green and red):
+
+| | cases | identical |
+|---|---|---|
+| the finder's network output (all 26 heads, every cell) | 8 frames x 2 taus | to the bit |
+| its candidates (boxes, rows, speed group, row ends, the end search) | 500 | yes |
+| rows read: the cut and sized row, log-probabilities, letters, margins, O/0 | 935 | to the bit |
+| RowColour tints and colours | 647 boxes | yes |
+| whole frames read, whole screen and IRIS's area (590 plate reads, 13 names) | 76 frames x 2 | yes |
+
+The AVX2 and plain kernels agree on all of it. In CI, `tests/pixel_golden.rs`
+holds the port to IRIS's answers on four of those frames (make_pixel_fixtures.py
+ran the bench). What the synthetic frames never reach: a wrapped name read
+whole (two or three rows joined, the tint check between them) and the Stop
+rules (two words, a letter no handle has) - the logic is IRIS's line for
+line, but it waits for real frames: on the PC with the corpus,
+
+```
+dotnet build -c Release -p:IrisCore=C:\path\to\IRIS\Core\Iris.Core.csproj crates/scw-vision/tests/fixtures/iris22_bench
+dotnet crates/scw-vision/tests/fixtures/iris22_bench/bin/Release/net10.0/IrisBench.dll frames %SCW_PARITY_DATA%\iris-detect\frames.txt %SCW_PARITY_DATA%\iris22\out
+cargo test --release -p scw-vision --test pixel_golden -- --nocapture
+```
+
+(`frames` reads each listed frame with the whole screen and IRIS's scan
+area; `pixel_golden`'s last test compares the port with it.)
+`examples/pixel_bench.rs` has the bench's modes on the Rust side, and
+`compare_pixel.py` compares the two's files.
+
+Measured in the cloud box the port was written on (4 virtual cores):
+the finder over a 2560x1440 frame takes 38 ms (7 of them the halving),
+3440x1440 47 ms; a whole frame with 4-9 plates read, 50-110 ms - about the
+2.1 reader's (90 ms a scan, 2 ms a plate). The plain kernels take about 30
+times as long: IRIS 2.2 will not start without AVX2; the port runs, slowly.
+
+Not taken yet:
+
+- **IRIS's exclusion list** grew by 395 lines (2.2): towns and stations
+  (Lorville, Area18, ARC-L1...), derelicts (BRK-..., ST1-...), NPC ships
+  (HDMS-..., RAB-...), mission markers (OBJECTIVE, DELIVER, HOSTILE,
+  FRIENDLY...), new minerals. `names::NON_PLAYER_WORDS` takes only its
+  unambiguous categories and is the Python's too; 2.2 reads more labels
+  (it reads labels over bright ground too), so the places, markers and
+  minerals should follow - for both versions, so not here alone.
+- **O/0 voting**: IRIS weighs O against 0 over a plate's reads
+  (O0EvidenceTable); sc-watch takes each read's letter as the reader gives
+  it and votes whole names over the burst. The evidence is in each read
+  (`PlateRead::o0`) for when it is wanted.
+- IRIS's following of plates between reads - not sc-watch's way.
 
 ## The mining overlay (phase 2a) - the plan
 
@@ -1082,9 +1194,10 @@ Frames are PNG files, folders, or patterns (`D:/frames/burst_*.png`); bursts
 are consecutive frames, `--burst` at a time (the watcher's trigger is not
 modelled). `--scan-area`, `--min-votes` and `--listed` (handles that count as
 people even when they read as a world label) work as the watcher's own;
-`--json` writes one document for comparing; `--as-python` reads exactly as
-the Python does, without the port's deliberate improvements (the line join,
-the damaged-serial rule). `--help` lists the rest.
+`--json` writes one document for comparing; `--iris 2.2|2.1` picks IRIS's
+reader (2.2 by default, as the watcher); `--as-python` reads exactly as the
+Python does - IRIS 2.1, without the port's deliberate improvements (the line
+join, the damaged-serial rule). `--help` lists the rest.
 
 ## Build and test
 
@@ -1111,6 +1224,7 @@ What the folder holds:
 | `iris-golden/` | IRIS's own readings: the bench harness's `--golden` output, crops as PNG plus `golden.json` | `tests/iris_golden.rs` |
 | `iris-detect/` | `frames.txt` (one PNG frame per line; relative paths from this folder) and `out/` - IRIS's own finder output, the bench harness's `det_{whole,app}_{dump,read}.json` | `tests/iris_detect_golden.rs` |
 | `iris-detect/bandjoin/` | the same two for the bench with IRIS 2.1's BandJoin patched in and on (`IRIS_BANDJOIN=1`), on 304 frames | `tests/iris_detect_golden.rs` (`iris_reference_line_join`) |
+| `iris22/out/` | IRIS 2.2's own reads of the `iris-detect/frames.txt` frames: the iris22_bench's `frames` output, `<n>.whole.json` and `<n>.iris.json` | `tests/pixel_golden.rs` (`real_frames_read_as_iris_reads_them`) |
 | `replay/` | `*.json`: `reference.py --frames-list iris-detect/frames.txt [options]` output, one file per configuration | `crates/scw-replay/tests/replay_reference.rs` |
 
 ```
@@ -1153,8 +1267,9 @@ The port is when the app gets cleaned up, in this order:
 ## Layout
 
 ```
-crates/scw-vision    image functions (cv); IRIS reader, finder and plate reads (iris);
-                     name classifier and burst vote (names); frames to contacts (pipeline)
+crates/scw-vision    image functions (cv); IRIS 2.1's reader, finder and plate reads (iris);
+                     IRIS 2.2's networks and plate reads (pixel); name classifier and
+                     burst vote (names); frames to contacts (pipeline)
 crates/scw-capture   frame sources: the Windows desktop (8-bit or HDR float), saved frames
 crates/scw-input     key and joystick bindings, and the Windows state readers
 crates/scw-store     the JSON config files, report flags, sc-watch.db, watchlist.db,

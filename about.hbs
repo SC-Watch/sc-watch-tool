@@ -13,7 +13,7 @@
 <h1>Third-party licences</h1>
 <p>sc-watch is built from these open-source libraries. Their licences follow,
 after the components that are not Rust libraries.</p>
-<h2 id="iris">IRIS - nameplate finder, letter reader, mining reader and their data</h2>
+<h2 id="iris">IRIS - nameplate finders, name readers, mining reader and their data</h2>
 <p>From <a href="https://github.com/Niteb1rd/IRIS">IRIS</a> by Niteb1rd, under
 the GNU General Public License v3.0 - the same licence as sc-watch, whose full
 text is <code>LICENSE.txt</code> in the sc-watch folder.</p>
@@ -24,6 +24,13 @@ text is <code>LICENSE.txt</code> in the sc-watch folder.</p>
   <li>Finding nameplates and reading them, ported from C# to Rust (by way of
   sc-watch's Python port) in the scw-vision library. None of IRIS's player
   tracking, network or lookup code was taken.</li>
+  <li>IRIS 2.2.0's name reader (commit 49491d3): its plate finder and row
+  reader networks, their 8-bit arithmetic, and the read of a plate around
+  them (finding the rows, the distance check, joining a wrapped name's rows,
+  the plate's colour), ported from C# to Rust in scw-vision's pixel module.
+  The two networks (finder-R9f.bin, reader-B2-x1.bin) and their calibrations
+  are IRIS's, unchanged, and built into the sc-watch and sc-watch-watcher
+  programs.</li>
   <li>The mining overlay: IRIS's mining signal reader, its steadying of reads
   over frames and the label's layout, ported from C# to Rust (scw-vision's
   mining module, scw-overlay). Its digit shapes (iris-mining-digits.txt) and
