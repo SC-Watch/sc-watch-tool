@@ -1,6 +1,8 @@
 //! From frames to contacts with the IRIS reader - what sc-watch's watcher
 //! does per frame and per burst with `--reader iris` (iris_read.IrisReader
 //! with no OCR fallback, then watch.Session._tally and consensus.resolve).
+//! [`FrameReader`] reads with IRIS 2.1's letter reader, as the Python does;
+//! [`PixelFrameReader`] with IRIS 2.2's ([`crate::pixel`]).
 //!
 //! Pure: frames in, typed results out. Lists the user keeps (which make a
 //! world label count as a player) come in as a function, not a database.
@@ -12,6 +14,7 @@ use crate::iris::ops::boundary_from_percents;
 use crate::iris::{DetectorSettings, ImageOps, ReadClass, RowReader, ScanGeometry};
 use crate::names::vote::{Reading, Resolved, resolve};
 use crate::names::{NameKind, classify_name, classify_name_as_python};
+use crate::pixel::{BoxF, PixelFrame, PixelModels, ReadClass as PixelClass};
 use crate::{Image, Rect};
 
 /// How much of the screen the scan looks at: (top, bottom, left, right)
@@ -184,6 +187,101 @@ impl FrameReader {
             }
         }
         // Nearest first; a plate with no range last (stable, as sorted()).
+        out.contacts.sort_by(|a, b| {
+            let k = |c: &Contact| c.range_km.unwrap_or(1e9);
+            k(a).partial_cmp(&k(b)).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        out
+    }
+}
+
+/// The whole pixels around a fractional box.
+fn rect_around(b: BoxF) -> Rect {
+    let (x0, y0) = (b.x.floor() as i32, b.y.floor() as i32);
+    let (x1, y1) = ((b.x + b.w).ceil() as i32, (b.y + b.h).ceil() as i32);
+    Rect::new(x0, y0, x1 - x0, y1 - y0)
+}
+
+/// Reads frames with IRIS 2.2's finder and reader ([`crate::pixel`]): the
+/// same [`FrameRead`] as [`FrameReader`], so the watcher takes either.
+///
+/// A plate is a contact when IRIS reads it as a name - its distance line
+/// checked, its letters sure, a wrapped name's rows joined; the name is then
+/// sorted as any read is ([`classify_name`]). `lines` counts the plates the
+/// finder gave to be read; a plate not read is counted by IRIS's reason
+/// ("nodist", "nopxdist", "lowmargin", ...).
+pub struct PixelFrameReader {
+    frame: PixelFrame,
+    area: ScanArea,
+}
+
+impl PixelFrameReader {
+    pub fn new(models: &PixelModels, area: ScanArea) -> Self {
+        let (t, b, l, r) = area.margins();
+        Self {
+            frame: PixelFrame::new(models, boundary_from_percents(t, b, l, r)),
+            area,
+        }
+    }
+
+    pub fn area(&self) -> ScanArea {
+        self.area
+    }
+
+    /// Where the frame's plates are (each one's distance line), without
+    /// reading them: the plates IRIS would read.
+    pub fn scan(&mut self, frame: &Image<u8>) -> Vec<Rect> {
+        self.frame
+            .scan(frame)
+            .plates
+            .iter()
+            .filter(|p| p.skip.is_empty())
+            .map(|p| rect_around(p.line))
+            .collect()
+    }
+
+    /// Every plate in the frame, read.
+    pub fn read(&mut self, frame: &Image<u8>) -> FrameRead {
+        let (_, reads) = self.frame.read(frame);
+        let mut out = FrameRead {
+            lines: reads.len(),
+            ..FrameRead::default()
+        };
+        for o in &reads {
+            match (&o.read.class, &o.read.name) {
+                (PixelClass::Name, Some(name)) if !name.is_empty() => {
+                    let (kind, cleaned) = classify_name(name);
+                    let rows = &o.read.rows;
+                    let x0 = rows.iter().map(|b| b.x).fold(f64::INFINITY, f64::min);
+                    let y0 = rows.iter().map(|b| b.y).fold(f64::INFINITY, f64::min);
+                    let x1 = rows
+                        .iter()
+                        .map(|b| b.x + b.w)
+                        .fold(f64::NEG_INFINITY, f64::max);
+                    let y1 = rows
+                        .iter()
+                        .map(|b| b.y + b.h)
+                        .fold(f64::NEG_INFINITY, f64::max);
+                    let line = o.read.anchor.unwrap_or(o.line);
+                    let name_box = if rows.is_empty() {
+                        rect_around(line)
+                    } else {
+                        rect_around(BoxF::new(x0, y0, x1 - x0, y1 - y0))
+                    };
+                    out.contacts.push(Contact {
+                        name: cleaned,
+                        kind,
+                        range_km: o.trace.distance.km(),
+                        name_box,
+                        range_box: rect_around(line),
+                    });
+                }
+                _ => match out.refused.iter_mut().find(|e| e.0 == o.read.reason) {
+                    Some(e) => e.1 += 1,
+                    None => out.refused.push((o.read.reason, 1)),
+                },
+            }
+        }
         out.contacts.sort_by(|a, b| {
             let k = |c: &Contact| c.range_km.unwrap_or(1e9);
             k(a).partial_cmp(&k(b)).unwrap_or(std::cmp::Ordering::Equal)
