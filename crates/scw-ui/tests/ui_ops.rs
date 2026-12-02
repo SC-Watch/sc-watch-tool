@@ -618,8 +618,8 @@ fn server_matches_ui_server_py() {
 }
 
 /// The port's answer as ui_server.py would give it: without the settings
-/// only the port has (the mining overlay) - out of every settings map, and
-/// their category out of every schema - without the stats that say what
+/// only the port has (the IRIS reader's version, the mining overlay) - out
+/// of every settings map, and their categories out of every schema - without the stats that say what
 /// this system offers (Linux: keyboard setup), and with settings.py's own
 /// words for the fields the port rewords.
 fn as_python(v: &mut Value) {
@@ -648,7 +648,13 @@ fn as_python(v: &mut Value) {
             }
         }
         Value::Array(a) => {
-            a.retain(|c| !(c.get("fields").is_some() && c.get("key") == Some(&json!("mining"))));
+            // The port's own categories: every field in them is the port's.
+            a.retain(|c| {
+                !c.get("fields").and_then(Value::as_array).is_some_and(|f| {
+                    f.iter()
+                        .all(|f| f["key"].as_str().is_some_and(|k| rust_only.contains(&k)))
+                })
+            });
             for x in a.iter_mut() {
                 as_python(x);
             }

@@ -9,7 +9,8 @@ use scw_audio::{Facts, Reason};
 use scw_capture::Source;
 use scw_input::{Binding, InputState};
 use scw_vision::iris::{DetectorSettings, LetterModel, NameplateReader, ReaderSettings, RowReader};
-use scw_vision::pipeline::{Contact, FrameReader, ScanArea};
+use scw_vision::pipeline::{Contact, FrameReader, PixelFrameReader, ScanArea};
+use scw_vision::pixel::PixelModels;
 use scw_vision::{Image, Rect};
 use serde_json::{Value, json};
 
@@ -35,8 +36,66 @@ pub fn row_reader() -> Result<Arc<RowReader>, String> {
     )))
 }
 
-/// IRIS alone (`--reader iris`): reads scan `full`, the always-on scan
-/// scans `auto`. A focused or dual read is a full read: focused reads exist
+/// IRIS 2.2's finder and reader (models/iris-2.2, GPL-3.0), built in.
+pub const FINDER: &[u8] = include_bytes!("../../../models/iris-2.2/finder-R9f.bin");
+pub const FINDER_CALIBRATION: &str = include_str!("../../../models/iris-2.2/finder-R9f-calib.json");
+pub const READER: &[u8] = include_bytes!("../../../models/iris-2.2/reader-B2-x1.bin");
+pub const READER_CALIBRATION: &str =
+    include_str!("../../../models/iris-2.2/reader-B2-x1-calib.json");
+
+/// IRIS 2.2's two networks, loaded and quantised once.
+pub fn pixel_models() -> Result<Arc<PixelModels>, String> {
+    PixelModels::load(FINDER, FINDER_CALIBRATION, READER, READER_CALIBRATION)
+        .map(Arc::new)
+        .map_err(|e| e.to_string())
+}
+
+/// IRIS 2.2 (`--reader iris`, iris_reader 2.2): reads scan `full`, the
+/// always-on scan scans `auto` - both with the finder network, every plate
+/// read by the reader network. As [`IrisDetector`], a focused or dual read
+/// is a full read.
+pub struct PixelDetector {
+    full: PixelFrameReader,
+    auto: PixelFrameReader,
+    last: Option<ReadStats>,
+}
+
+impl PixelDetector {
+    pub fn new(models: &PixelModels, full: ScanArea, auto: ScanArea) -> Self {
+        PixelDetector {
+            full: PixelFrameReader::new(models, full),
+            auto: PixelFrameReader::new(models, auto),
+            last: None,
+        }
+    }
+}
+
+impl Detector for PixelDetector {
+    fn detect(&mut self, frame: &Image<u8>, _mode: Mode) -> Vec<Contact> {
+        let read = self.full.read(frame);
+        self.last = Some(ReadStats {
+            lines: read.lines,
+            named: read.contacts.len(),
+            refused: read
+                .refused
+                .iter()
+                .map(|(r, n)| (r.to_string(), *n))
+                .collect(),
+        });
+        read.contacts
+    }
+
+    fn last_read(&self) -> Option<ReadStats> {
+        self.last.clone()
+    }
+
+    fn scan(&mut self, frame: &Image<u8>) -> Vec<Rect> {
+        self.auto.scan(frame)
+    }
+}
+
+/// IRIS 2.1 alone (`--reader iris`, iris_reader 2.1): reads scan `full`,
+/// the always-on scan scans `auto`. A focused or dual read is a full read: focused reads exist
 /// to get past OCR's limits, and IRIS's plates never go to OCR.
 pub struct IrisDetector {
     full: FrameReader,
@@ -496,5 +555,23 @@ pub fn input_state() -> Box<dyn InputState> {
     #[cfg(not(any(windows, target_os = "linux")))]
     {
         Box::new(NoInput)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_built_in_readers_load() {
+        assert!(row_reader().is_ok(), "IRIS 2.1's letter model");
+        let m = pixel_models().expect("IRIS 2.2's networks");
+        assert_eq!(m.finder.file.design, "R9f");
+        assert_eq!(m.reader.file.design, "B2-x1");
+        let mut d = PixelDetector::new(&m, ScanArea::Whole, ScanArea::Narrow);
+        let blank = Image::new(1920, 1080, 3);
+        assert!(d.detect(&blank, Mode::Full).is_empty());
+        assert!(d.scan(&blank).is_empty());
+        assert_eq!(d.last_read().map(|r| r.lines), Some(0));
     }
 }

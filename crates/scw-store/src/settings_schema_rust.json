@@ -1,5 +1,28 @@
 [
  {
+  "key": "iris",
+  "label": "IRIS reader",
+  "blurb": "Which version of IRIS's name reader the 'iris' reader is. This port only.",
+  "fields": [
+   {
+    "key": "iris_reader",
+    "label": "IRIS reader version",
+    "type": "choice",
+    "default": "2.2",
+    "help": "'2.2' (the default) is IRIS 2.2.0's reader: two small networks - one finds each name plate's distance line and the name rows above it, one reads a whole row of text. It reads names over bright ground, red names and wrapped (two- and three-row) names that 2.1 often missed, and it does not need chromatic aberration off. '2.1' is the letter-by-letter reader from before, as the Python version reads: for comparing the two, or if 2.2 misbehaves on your screen. Both are ported from github.com/Niteb1rd/IRIS (GPL-3.0). Only with the 'iris' reader; 'ocr' is unchanged.",
+    "choices": [
+     "2.2",
+     "2.1"
+    ],
+    "lo": null,
+    "hi": null,
+    "unit": "",
+    "restart": "watcher",
+    "advanced": false
+   }
+  ]
+ },
+ {
   "key": "mining",
   "label": "Mining overlay",
   "blurb": "What a scanned rock is, drawn under the scanner's signal. Off by default: while off, none of it runs.",
