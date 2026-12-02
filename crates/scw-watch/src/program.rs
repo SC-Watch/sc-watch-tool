@@ -25,8 +25,8 @@ use serde_json::{Map, Value, json};
 use crate::cli::{self, Args};
 use crate::enricher::{EnricherThread, Owned};
 use crate::live::{
-    AudioSink, BoundKeys, CaptureFrames, IrisDetector, NoInput, OcrChat, OcrDetector, WorkerQueue,
-    input_state, ocr_engine, row_reader,
+    AudioSink, BoundKeys, CaptureFrames, IrisDetector, NoInput, OcrChat, OcrDetector,
+    PixelDetector, WorkerQueue, input_state, ocr_engine, pixel_models, row_reader,
 };
 use crate::session::{
     ChatReader, Detector, LookupQueue, NoLookups, Parts, Restart, Session, SessionOptions,
@@ -461,6 +461,15 @@ pub fn utilities(args: &Args, roots: &Roots) -> Option<i32> {
     None
 }
 
+/// Which IRIS reader `iris` is (this port's `iris_reader`): "2.2", IRIS
+/// 2.2's networks, unless the settings say "2.1", its letter reader.
+pub fn iris_version(cur: &Map<String, Value>) -> &'static str {
+    match cur.get("iris_reader").and_then(Value::as_str) {
+        Some("2.1") => "2.1",
+        _ => "2.2",
+    }
+}
+
 /// A saved `iris+ocr` reads as `iris`, and says so: in this version OCR
 /// never stands in for a plate IRIS refused.
 pub fn check_reader(args: &mut Args) {
@@ -622,7 +631,7 @@ pub fn build_session(
             };
             Box::new(OcrDetector::new(o.clone(), opts, size, !args.focus_mask))
         }
-        _ => match row_reader() {
+        _ if iris_version(cur) == "2.1" => match row_reader() {
             Ok(rows) => Box::new(IrisDetector::new(
                 rows,
                 scan_area(&args.scan_area),
@@ -630,6 +639,17 @@ pub fn build_session(
             )),
             Err(e) => {
                 eprintln!("! the IRIS letter model will not load: {e}");
+                return Err(1);
+            }
+        },
+        _ => match pixel_models() {
+            Ok(models) => Box::new(PixelDetector::new(
+                &models,
+                scan_area(&args.scan_area),
+                scan_area(&args.auto_scan_area),
+            )),
+            Err(e) => {
+                eprintln!("! IRIS 2.2's reader will not load: {e}");
                 return Err(1);
             }
         },
@@ -898,7 +918,15 @@ pub fn banner(
     }
     if iris {
         println!(
-            "  reading with IRIS's letter model{}",
+            "  reading with {}{}",
+            if iris_version(cur) == "2.1" {
+                "IRIS 2.1's letter model".to_string()
+            } else {
+                format!(
+                    "IRIS 2.2's finder and reader ({})",
+                    scw_vision::pixel::PixelModels::arithmetic()
+                )
+            },
             if ocr_loaded {
                 "; chat with ch_PP-OCRv3"
             } else {
@@ -991,7 +1019,8 @@ pub fn banner(
             "reader".into(),
             if iris {
                 format!(
-                    "iris, scan area {}, ocr fallback off, focused reads off",
+                    "iris {}, scan area {}, ocr fallback off, focused reads off",
+                    iris_version(cur),
                     args.scan_area
                 )
             } else {

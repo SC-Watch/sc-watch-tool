@@ -22,12 +22,13 @@ use crate::json::{Expect, py_float_text, py_str, py_strip, read, truthy, update}
 const SCHEMA_JSON: &str = include_str!("settings_schema.json");
 
 /// The settings only this port has (settings_schema_rust.json), after
-/// settings.py's own: the mining overlay. Everything that holds the port to
-/// the Python leaves them out ([`RUST_ONLY`]).
+/// settings.py's own: which IRIS reader, and the mining overlay. Everything
+/// that holds the port to the Python leaves them out ([`RUST_ONLY`]).
 const SCHEMA_RUST_JSON: &str = include_str!("settings_schema_rust.json");
 
 /// The keys of the settings only this port has.
 pub const RUST_ONLY: &[&str] = &[
+    "iris_reader",
     "mining",
     "mining_key",
     "mining_label_hold",
@@ -347,6 +348,17 @@ pub enum AudioMode {
     Both,
 }
 
+/// Which of IRIS's name readers the `iris` reader is (this port only).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum IrisReader {
+    /// IRIS 2.2's two networks (scw_vision::pixel).
+    #[serde(rename = "2.2")]
+    V22,
+    /// IRIS 2.1's letter reader, as the Python reads (scw_vision::iris).
+    #[serde(rename = "2.1")]
+    V21,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mining {
@@ -441,6 +453,8 @@ pub struct Settings {
     pub tile_size: i64,
     pub tile_square: bool,
     pub show_advanced: bool,
+    // the IRIS reader's version (this port only)
+    pub iris_reader: IrisReader,
     // the mining overlay (this port only)
     pub mining: Mining,
     pub mining_key: String,
