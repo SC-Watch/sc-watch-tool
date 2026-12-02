@@ -88,6 +88,30 @@ jobs:
           path: dist/*.tar.gz
           retention-days: 30
           if-no-files-found: error
+      # The Windows test build: the same three programs in a folder to unzip
+      # and run (portable, its data beside it), downloadable from the run's
+      # page for 30 days.
+      - name: Windows build
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cargo build --release --locked -p scw-app -p scw-watch -p scw-ui
+          cargo install cargo-about --locked --features cli
+          cargo about generate --workspace about.hbs -o dist-licenses.html
+          bash packaging/windows/package.sh
+          cd dist/sc-watch
+          SCW_DATA_ROOT="$RUNNER_TEMP/smoke" ./sc-watch.exe --help >/dev/null
+          test -f portable.txt && test -f licenses/third-party.html
+          grep -q 'github.com/Niteb1rd/IRIS' licenses/third-party.html
+          echo "::notice title=windows build::$(du -sh . | cut -f1)"
+      - name: Windows build, uploaded
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: sc-watch-rust-windows-x86_64
+          path: dist/*.zip
+          retention-days: 30
+          if-no-files-found: error
       # A failing test's first lines, as annotations on the run: they can be
       # read without signing in, which the log cannot. Only committed,
       # made-up fixtures are tested here, so nothing private is in them.
