@@ -1,6 +1,7 @@
 //! IRIS 2.2's pixel path against IRIS's own C#, to the bit.
 //!
-//! In CI: synthetic frames (tests/fixtures/pixel, made by
+//! In CI: synthetic frames (tests/fixtures/pixel/images - not "frames/",
+//! which .gitignore keeps out for the Python's frame dumps - made by
 //! make_pixel_frames.py) and what IRIS's own classes made of them
 //! (make_pixel_fixtures.py, running the reference bench iris22_bench): the
 //! finder's network output and candidates, rows read by the reader (the
@@ -71,7 +72,7 @@ fn frames_read_as_iris_reads_them() {
     let m = pixel::models();
     let dir = fixtures();
     let (frames, reads, names, bad) =
-        check_frames(&m, &dir.join("frames/frames.txt"), &dir.join("out"));
+        check_frames(&m, &dir.join("images/frames.txt"), &dir.join("out"));
     assert!(bad.is_empty(), "frames read differently from IRIS: {bad:?}");
     assert_eq!(frames, 4);
     assert!(reads >= 20 && names >= 3, "{reads} reads, {names} names");
@@ -83,7 +84,7 @@ fn the_finder_as_iris_runs_it() {
     let want = load(&fixtures().join("finder.json"));
     let img = pixel::read_bgr(
         &fixtures()
-            .join("frames")
+            .join("images")
             .join(want["png"].as_str().unwrap()),
     );
     let wh = want["window_height"].as_u64().unwrap() as usize;
@@ -118,7 +119,7 @@ fn rows_read_as_iris_reads_them() {
         let f: Vec<&str> = line.split(' ').collect();
         let img = images
             .entry(f[0].to_string())
-            .or_insert_with(|| pixel::read_bgr(&dir.join("frames").join(f[0])));
+            .or_insert_with(|| pixel::read_bgr(&dir.join("images").join(f[0])));
         let v: Vec<f64> = f[1..5].iter().map(|x| x.parse().unwrap()).collect();
         let w = &want[k];
         let base = reader.base(img, v[0], v[1], v[2], v[3], reader.model.file.side);
@@ -169,7 +170,7 @@ fn tints_as_iris_takes_them() {
         let f: Vec<&str> = line.split(' ').collect();
         let img = images
             .entry(f[0].to_string())
-            .or_insert_with(|| pixel::read_bgr(&dir.join("frames").join(f[0])));
+            .or_insert_with(|| pixel::read_bgr(&dir.join("images").join(f[0])));
         let n: Vec<i64> = f[1..5].iter().map(|x| x.parse().unwrap()).collect();
         let b = IRect {
             x: n[0],
