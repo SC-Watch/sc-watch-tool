@@ -29,8 +29,10 @@ fn load(path: &Path) -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
-fn same(what: &str, want: &Value, got: &Value) -> bool {
-    let diffs = pixel::differences(want, got);
+/// `rel`: how far numbers may differ ([`pixel::fixture_tolerance`] for the
+/// committed fixtures; 0 for the bench run on this same machine).
+fn same(what: &str, want: &Value, got: &Value, rel: f64) -> bool {
+    let diffs = pixel::differences_within(want, got, rel);
     for d in diffs.iter().take(10) {
         eprintln!("  {what}{d}");
     }
@@ -40,7 +42,12 @@ fn same(what: &str, want: &Value, got: &Value) -> bool {
 /// Each listed frame read with the whole screen and IRIS's scan area, held
 /// to `out/<n>.whole.json` and `<n>.iris.json`. Returns (frames, reads,
 /// names, failures).
-fn check_frames(m: &PixelModels, list: &Path, out: &Path) -> (usize, usize, usize, Vec<String>) {
+fn check_frames(
+    m: &PixelModels,
+    list: &Path,
+    out: &Path,
+    rel: f64,
+) -> (usize, usize, usize, Vec<String>) {
     let root = list.parent().unwrap();
     let text = std::fs::read_to_string(list).unwrap();
     let mut whole = PixelFrame::new(m, boundary_from_percents(0, 0, 0, 0));
@@ -58,6 +65,7 @@ fn check_frames(m: &PixelModels, list: &Path, out: &Path) -> (usize, usize, usiz
                 &format!("{} {area}", line.trim()),
                 &want,
                 &pixel::frame(&scan, &rd),
+                rel,
             ) {
                 bad.push(format!("{} ({area})", line.trim()));
             }
@@ -71,8 +79,12 @@ fn check_frames(m: &PixelModels, list: &Path, out: &Path) -> (usize, usize, usiz
 fn frames_read_as_iris_reads_them() {
     let m = pixel::models();
     let dir = fixtures();
-    let (frames, reads, names, bad) =
-        check_frames(&m, &dir.join("images/frames.txt"), &dir.join("out"));
+    let (frames, reads, names, bad) = check_frames(
+        &m,
+        &dir.join("images/frames.txt"),
+        &dir.join("out"),
+        pixel::fixture_tolerance(),
+    );
     assert!(bad.is_empty(), "frames read differently from IRIS: {bad:?}");
     assert_eq!(frames, 4);
     assert!(reads >= 20 && names >= 3, "{reads} reads, {names} names");
@@ -97,7 +109,12 @@ fn the_finder_as_iris_runs_it() {
         "the network's output differs from IRIS's"
     );
     let got = pixel::finder(&found, c, h, w, f.last_peaks);
-    assert!(same("finder", &want["finder"], &got));
+    assert!(same(
+        "finder",
+        &want["finder"],
+        &got,
+        pixel::fixture_tolerance()
+    ));
     assert!(found.len() > 10, "a low tau finds many candidates");
 }
 
@@ -136,7 +153,10 @@ fn rows_read_as_iris_reads_them() {
             );
             let (lp, steps) = reader.forward(b).unwrap_or_default();
             assert_eq!(json!(steps), w["steps"], "row {k}: its columns");
-            if steps > 0 {
+            // Log-softmax runs through the C runtime's exp and log (see
+            // pixel::fixture_tolerance): to the bit on Linux, letters and
+            // margins within the tolerance elsewhere.
+            if steps > 0 && cfg!(target_os = "linux") {
                 assert_eq!(
                     Some(pixel::sha1_floats(&lp).as_str()),
                     w["lp_sha1"].as_str(),
@@ -149,7 +169,8 @@ fn rows_read_as_iris_reads_them() {
         assert!(same(
             &format!("row {k}"),
             &w["letters"],
-            &pixel::letters(l.as_ref())
+            &pixel::letters(l.as_ref()),
+            pixel::fixture_tolerance()
         ));
     }
     assert!(read > 80, "{read} rows read");
@@ -179,7 +200,7 @@ fn tints_as_iris_takes_them() {
             h: n[3],
         };
         let got = pixel::tint(img, b, f[5].parse().unwrap());
-        assert!(same(&format!("box {k}"), &want[k], &got), "box {k}");
+        assert!(same(&format!("box {k}"), &want[k], &got, 0.0), "box {k}");
     }
 }
 
@@ -200,7 +221,8 @@ fn real_frames_read_as_iris_reads_them() {
     }
     let m = pixel::models();
     let started = std::time::Instant::now();
-    let (frames, reads, names, bad) = check_frames(&m, &list, &out);
+    // The bench ran on this machine, with its C runtime: exactly.
+    let (frames, reads, names, bad) = check_frames(&m, &list, &out, 0.0);
     eprintln!(
         "{frames} real frames, {reads} plate reads ({names} names) in {:.1} s",
         started.elapsed().as_secs_f64()
