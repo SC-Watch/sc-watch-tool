@@ -92,7 +92,7 @@ pub struct Options {
     /// `dim_range_retry`: read the strip under up to two unpaired names.
     pub dim_range_retry: bool,
     /// Names classified exactly as sc_detector.classify_name, without the
-    /// damaged-serial rule.
+    /// damaged-serial rule and IRIS 2.2's non-player words.
     pub as_python: bool,
 }
 

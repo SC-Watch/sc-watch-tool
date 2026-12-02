@@ -50,8 +50,9 @@ usage: scw-replay [options] <frames>...
   --model F         with --iris 2.1: the IRIS letter model  (default: built in)
   --as-python       read exactly as sc-watch's Python does: IRIS 2.1's
                     reader without the port's deliberate improvements (IRIS
-                    2.1's line join, the damaged-serial rule) - for checking
-                    the port; implies --iris 2.1
+                    2.1's line join, the damaged-serial rule, IRIS 2.2's
+                    non-player words) - for checking the port; implies
+                    --iris 2.1
   --json            one JSON document on stdout instead of text
   -h, --help        this text
 ";

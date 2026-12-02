@@ -71,9 +71,10 @@ labels, 2 ship serials, 4 players. It does not fix the cockpit misses: all
 
 **`scw-vision::names`** sorts a raw read into what it is (player, ship serial,
 NPC crew, UNKNOWN, world label, unreadable) and votes a burst of reads into
-contacts, exactly as the Python's classify_name and consensus.py - with one
-deliberate improvement: a ship serial with the reader's usual damage is a
-serial, not a player. The Python takes only `XX-0000-XX` and reads starting
+contacts, exactly as the Python's classify_name and consensus.py - with two
+deliberate improvements: IRIS 2.2's longer list of labels that are not
+people (phase 1b, below), and a ship serial with the reader's usual damage
+is a serial, not a player. The Python takes only `XX-0000-XX` and reads starting
 `XX-0`, so a serial with a zero read as O, or its first hyphen lost, was
 announced, audited and looked up as a person. On a Linux session (the
 user's support bundle, 2026-11-24) 31 reads, 18 bursts and 14 audits were
@@ -84,7 +85,7 @@ keeping the `-XX` tail and the length: it catches 26 of the 31, and of
 1,596 handles in the user's databases it catches no real player (the 11 it
 does catch are cached by RSI as not existing - damaged serials looked up
 for nothing). `tests/names.rs` holds the rule's cases, and checks
-`classify_name_as_python` (the rule off) against the Python's answers.
+`classify_name_as_python` (both off) against the Python's answers.
 **`scw-vision::pipeline`** joins it all as the watcher does with
 `--reader iris`: each frame's distance lines read and classified, a burst's
 players tallied and voted. **`scw-replay`** runs saved frames through it.
@@ -522,15 +523,31 @@ the finder over a 2560x1440 frame takes 38 ms (7 of them the halving),
 2.1 reader's (90 ms a scan, 2 ms a plate). The plain kernels take about 30
 times as long: IRIS 2.2 will not start without AVX2; the port runs, slowly.
 
+**IRIS 2.2's exclusion list - this port only** (the user, 2026-12-02: the
+Python is to be retired once the port is trusted). IRIS's list grew from 65
+entries to 410, and 2.2's reader reads more of the labels they name. Of
+the 355 the port did not have, `names::IRIS_22_WORDS` takes the 301 no
+player would plausibly choose as a handle: Lagrange stations, orbital
+markers, cities and stations (Lorville, Levski, Orison, Area18,
+Orbituary), Pyro's and Nyx's planets and moons, outposts, settlements and
+derelicts (most of them codes: ARC-L1, HDMS-ANDERSON, PYAM-FARSTAT-1-2,
+BRK-127), the coined names IRIS lists beside them, 23 minerals, creatures,
+mission and HUD markers (HOSTILE, OBJECTIVE, DELIVER, the bounty tags ERT,
+HRT, MRT, LRT) and HUD item labels (DATAPAD, CONTRABAND). The other 54 are
+words a player could choose - a match would hide a real player, where a
+miss only costs a needless alert - so they are left out: Afterlife, ALT,
+Anvil, Ashland, Blade, Boondoggle, Buckets, Burnout, Checkmate, Coven,
+Downlow, Drake, Drifters, Dusters, Elsewhere, Endgame, Fetch, Frostbite,
+Gaslight, Gilly, Glaive, Gonzo, Hammerhead, Headhunters, HOSPICE, Javelin,
+Kota, Lowdown, Ludlow, Mainline, Mauler, Moka, Nevermind, Origin, Oshi,
+Outlaw, Oza, Rappel, Scrap, Scuttle, Scythe, Shanks, Slicers, Smokestack,
+Stinger, Utopia, VIXEN, Wan, WARLORD, Washout, Waste, Windfall, XenoThreat,
+Zephyr. As with the Python's words, a handle on one of the user's lists
+counts as a player whatever it matches. `classify_name_as_python` (and so
+`--as-python`) leaves the new words out.
+
 Not taken yet:
 
-- **IRIS's exclusion list** grew by 395 lines (2.2): towns and stations
-  (Lorville, Area18, ARC-L1...), derelicts (BRK-..., ST1-...), NPC ships
-  (HDMS-..., RAB-...), mission markers (OBJECTIVE, DELIVER, HOSTILE,
-  FRIENDLY...), new minerals. `names::NON_PLAYER_WORDS` takes only its
-  unambiguous categories and is the Python's too; 2.2 reads more labels
-  (it reads labels over bright ground too), so the places, markers and
-  minerals should follow - for both versions, so not here alone.
 - **O/0 voting**: IRIS weighs O against 0 over a plate's reads
   (O0EvidenceTable); sc-watch takes each read's letter as the reader gives
   it and votes whole names over the burst. The evidence is in each read
@@ -1070,7 +1087,7 @@ retried underneath - or through the masks (`focus_mask`); the dual read's
 merge; and the auto trigger's monitor-rate pass (`watch.cheap_pass`). The
 serial rules now take fullwidth digits as Python's `\d` does (the IRIS
 reader produces none, so its reads are unchanged); the damaged-serial rule
-stays on unless `Options::as_python`.
+and IRIS 2.2's words stay on unless `Options::as_python`.
 
 Checked against sc_detector.py on every frame of the five corpora (298
 frames; `tests/legacy_parity.rs`, data in SCW_PARITY_DATA/legacy, made by
@@ -1203,7 +1220,7 @@ people even when they read as a world label) work as the watcher's own;
 `--json` writes one document for comparing; `--iris 2.2|2.1` picks IRIS's
 reader (2.2 by default, as the watcher); `--as-python` reads exactly as the
 Python does - IRIS 2.1, without the port's deliberate improvements (the line
-join, the damaged-serial rule). `--help` lists the rest.
+join, the damaged-serial rule, IRIS 2.2's words). `--help` lists the rest.
 
 ## Build and test
 
