@@ -494,7 +494,13 @@ bright, noisy and patchy grounds, 1080 to 1440 lines, white, green and red):
 
 The AVX2 and plain kernels agree on all of it. In CI, `tests/pixel_golden.rs`
 holds the port to IRIS's answers on four of those frames (make_pixel_fixtures.py
-ran the bench). What the synthetic frames never reach: a wrapped name read
+ran the bench). One thing is not the port's to fix: exp and log come from
+the C runtime, for .NET as for Rust, and Windows' rounds a few results a
+last bit differently from glibc (a plate's width, 88.9887846489409 against
+88.98878464894088, on the first Windows run). The fixtures are IRIS's C# on
+Linux, so on Linux they hold to the bit; elsewhere their numbers may differ
+by a few parts in 10^7 and every decision must still be the same. The bench
+run on the PC itself compares exactly, either way. What the synthetic frames never reach: a wrapped name read
 whole (two or three rows joined, the tint check between them) and the Stop
 rules (two words, a letter no handle has) - the logic is IRIS's line for
 line, but it waits for real frames: on the PC with the corpus,

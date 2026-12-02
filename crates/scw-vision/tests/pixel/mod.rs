@@ -172,17 +172,33 @@ pub fn tint(img: &Image<u8>, b: IRect, line_height: f64) -> Value {
 /// Every difference between two documents; numbers must be equal, not
 /// close.
 pub fn differences(a: &Value, b: &Value) -> Vec<String> {
+    differences_within(a, b, 0.0)
+}
+
+/// Every difference, numbers allowed to differ by `rel` of their size.
+/// Everything else - names, reasons, counts, which plates - must be equal.
+pub fn differences_within(a: &Value, b: &Value, rel: f64) -> Vec<String> {
     let mut out = Vec::new();
-    walk(a, b, String::new(), &mut out);
+    walk(a, b, String::new(), rel, &mut out);
     out
 }
 
-fn walk(a: &Value, b: &Value, path: String, out: &mut Vec<String>) {
+/// How far numbers may differ from the committed fixtures here. They are
+/// IRIS's C# run on Linux, where .NET's exp and log are glibc's; the port's
+/// are too, so on Linux nothing may differ. Windows' C runtime rounds a
+/// few exp results a last bit differently - for IRIS's own C# there as for
+/// the port - so elsewhere numbers may differ by a few parts in 10^7 (a
+/// single-precision step is 6e-8); every decision must still be the same.
+pub fn fixture_tolerance() -> f64 {
+    if cfg!(target_os = "linux") { 0.0 } else { 1e-6 }
+}
+
+fn walk(a: &Value, b: &Value, path: String, rel: f64, out: &mut Vec<String>) {
     match (a, b) {
         (Value::Object(x), Value::Object(y)) => {
             for k in x.keys().chain(y.keys().filter(|k| !x.contains_key(*k))) {
                 match (x.get(k), y.get(k)) {
-                    (Some(p), Some(q)) => walk(p, q, format!("{path}.{k}"), out),
+                    (Some(p), Some(q)) => walk(p, q, format!("{path}.{k}"), rel, out),
                     _ => out.push(format!("{path}.{k}: only in one")),
                 }
             }
@@ -192,11 +208,12 @@ fn walk(a: &Value, b: &Value, path: String, out: &mut Vec<String>) {
                 out.push(format!("{path}: length {} vs {}", x.len(), y.len()));
             }
             for (i, (p, q)) in x.iter().zip(y).enumerate() {
-                walk(p, q, format!("{path}[{i}]"), out);
+                walk(p, q, format!("{path}[{i}]"), rel, out);
             }
         }
         (Value::Number(x), Value::Number(y)) => {
-            if x.as_f64() != y.as_f64() {
+            let (p, q) = (x.as_f64().unwrap(), y.as_f64().unwrap());
+            if p != q && (p - q).abs() > rel * p.abs().max(q.abs()) {
                 out.push(format!("{path}: {x} vs {y}"));
             }
         }
