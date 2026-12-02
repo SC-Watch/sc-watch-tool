@@ -15,7 +15,8 @@ pub enum NameKind {
     NpcCrew,
     /// The game's UNKNOWN label, however it was read.
     UnknownContact,
-    /// A place, creature, mineral or HUD marker ([`NON_PLAYER_WORDS`]).
+    /// A place, creature, mineral or HUD marker ([`NON_PLAYER_WORDS`], and
+    /// in this port [`IRIS_22_WORDS`]).
     WorldLabel,
     /// Nothing usable.
     Unreadable,
@@ -62,8 +63,102 @@ pub const NON_PLAYER_WORDS: [(&str, &str); 8] = [
     ("hud", "AMMUNITION DECOY NOISE"),
 ];
 
+/// More words over a distance line that are not people - this port only
+/// (the Python has [`NON_PLAYER_WORDS`] alone). IRIS 2.2.0's exclusion list
+/// grew from 65 entries to 410, and 2.2's reader reads more of the labels
+/// they name (over bright ground too). Taken: its entries no player would
+/// plausibly choose as a handle - Lagrange stations, orbital markers, cities
+/// and stations; Pyro's and Nyx's planets and moons; outposts, settlements
+/// and derelicts (most of them codes: ARC-L1, HDMS-ANDERSON, BRK-127; those
+/// shaped like a serial, OM-1 or NT-999-XV, were sorted as serials already);
+/// the coined names IRIS lists beside them; minerals, creatures and a
+/// plant; mission and HUD markers (HOSTILE, OBJECTIVE, the bounty tags ERT,
+/// HRT, MRT, LRT) and the items a HUD labels (DATAPAD, CONTRABAND). Left
+/// out, as words a player could choose, where a match would hide a real
+/// player: Afterlife, ALT, Anvil, Ashland, Blade, Boondoggle, Buckets,
+/// Burnout, Checkmate, Coven, Downlow, Drake, Drifters, Dusters, Elsewhere,
+/// Endgame, Fetch, Frostbite, Gaslight, Gilly, Glaive, Gonzo, Hammerhead,
+/// Headhunters, HOSPICE, Javelin, Kota, Lowdown, Ludlow, Mainline, Mauler,
+/// Moka, Nevermind, Origin, Oshi, Outlaw, Oza, Rappel, Scrap, Scuttle,
+/// Scythe, Shanks, Slicers, Smokestack, Stinger, Utopia, VIXEN, Wan,
+/// WARLORD, Washout, Waste, Windfall, XenoThreat, Zephyr. As with the
+/// Python's words, a handle on one of the user's own lists is a player
+/// whatever it matches.
+pub const IRIS_22_WORDS: [(&str, &str); 9] = [
+    (
+        "station",
+        "ARC-L1 ARC-L2 ARC-L3 ARC-L4 ARC-L5 CRU-L1 CRU-L2 CRU-L3 CRU-L4 CRU-L5 HUR-L1 HUR-L2 \
+         HUR-L3 HUR-L4 HUR-L5 MIC-L1 MIC-L2 MIC-L3 MIC-L4 MIC-L5 OM-1 OM-2 OM-3 OM-4 OM-5 OM-6 \
+         LORVILLE LEVSKI ORISON AREA18 ORBITUARY JUMPTOWN",
+    ),
+    (
+        "body",
+        "ADIR FAIRO FUEGO IGNIS VATRA VUUR MONOX TERMINUS DELAMAR",
+    ),
+    (
+        "outpost",
+        "AREA04 AREA06 AREA07 AREA11 AREA17 AREA20 AREA26 AREA39 BGR-560 BRK-127 BRK-184 \
+         BRK-204 BRK-235 BRK-267 BRK-284 BRK-304 BRK-320 BRK-425 BRK-437 BRK-521 BRK-542 \
+         BRK-546 BRK-563 BRK-608 BRK-711 BRK-782 BRK-879 BRK-970 BRK-985 CAJ-445 DLO-486 \
+         EMM-567 FSN-704 GRP-839 HJS-232 JWY-925 KKE-717 LHB-976 MNK-833 NBD-102 NDB-102 \
+         PQE-291 RSC-340 SGL-693 SZA-178 TYS-098 TYS-908 VUP-613 WDH-387 YKA-011 ST1-02 ST1-13 \
+         ST1-48 ST1-61 ST1-92 ST2-28 ST2-47 ST2-55 ST2-76 ST3-18 ST3-35 ST3-90 ST4-22 ST4-31 \
+         ST4-59 ST4-64 HDES-CALTHROPE HDMO-CALTHROPE HDMO-DOBBS HDMS-ANDERSON HDMS-BEZDEK \
+         HDMS-EDMOND HDMS-HADLEY HDMS-HAHN HDMS-LATHAN HDMS-NORGAARD HDMS-OPAREI HDMS-PERLMAN \
+         HDMS-PINEWOOD HDMS-RYDER HDMS-STANHOPE HDMS-THEDUS HDMS-WOODRUFF HDPC-CASSILLO \
+         HDPC-FARNESWAY HDRSO-BAIER HDRSO-BARDIE HDRSO-BERSCH HDRSO-BOWES HDRSO-BRAMEN \
+         HDRSO-BREL HDRSO-CRONSHAW HDRSO-FOSTER HDRSO-FRANZ HDRSO-GIBLIN HDRSO-HOSLEY \
+         HDRSO-MALLOY HDRSO-MARLING HDRSO-MCKUEN HDRSO-NEWMAN HDRSO-OLLIFF HDRSO-PEARCE \
+         HDRSO-SHEPPARD HDRSO-SIMS HDRSO-STOTT HDRSO-TILLMAN HDRSO-WALKER HDRSO-WYATT \
+         HDSF-ADLAI HDSF-BARNABAS HDSF-BRECKINRIDGE HDSF-COLFAX HDSF-DAMARIS HDSF-ELBRIDGE \
+         HDSF-HENDRICKS HDSF-HIRAM HDSF-HOBART HDSF-ISHMAEL HDSF-MILLERAND HDSF-PALOMAR \
+         HDSF-RUFUS HDSF-SHERMAN HDSF-TAMAR HDSF-TOMPKINS HDSF-ZACHARIAS PYAM-EXHANG-0-1 \
+         PYAM-FARSTAT-1-2 PYAM-FARSTAT-1-3 PYAM-FARSTAT-1-5 PYAM-FARSTAT-2-0 PYAM-FARSTAT-2-3 \
+         PYAM-FARSTAT-3-5 PYAM-FARSTAT-5-1 PYAM-FARSTAT-5-3 PYAM-FARSTAT-6-2 PYAM-SUPVISR-3-4 \
+         PYAM-SUPVISR-3-5 RAB-ALPHA RAB-BRAVO RAB-CHARLIE RAB-COOK RAB-DELTA RAB-ECHO \
+         RAB-FOXTROT RAB-GULF RAB-HELIO RAB-IGNITION RAB-ION RAB-JAK RAB-KILO RAB-LAMDA \
+         RAB-LYNX RAB-MAT RAB-NOVEMBER RAB-OVER RAB-POINT RAB-QUAGMIRE RAB-ROTH RAB-SIERRA \
+         RAB-TUNG RAB-ULTRA RAB-VICTORY RAB-WHISKEY RAB-XENO RAB-YORK RAB-ZETA NT-999-XV \
+         NT-999-XVI NT-999-XX NT-999-XXII YW-2455-WS DUNBORO RUSTVILLE SHADOWFALL STONETREE",
+    ),
+    (
+        "named",
+        "ALOPRAT AWALA BIRBARI CHILAD CRISKA DIPUR GANDAN HASIK ITEKE IZLAAK KLIPRA LESPIN \
+         MENARIK MOGOTE NALAGERD PAKOTE PESKA PROTA SAKTIGAR SHARGA SNIBLET THIMBLERIG TOKYAI \
+         TREMONTE TRILO TRIOLET VINDEL WALVIS WIKELO",
+    ),
+    (
+        "mineral",
+        "ALUMINIUM ASLARITE BERADOM CARINITE FEYNMALINE GLACOSITE HADANITE IRON JACLIUM \
+         JANALITE LINDINIUM OPAL OURATITE QUANTANIUM RICCITE SADARYX SALDYNIUM SAVRILIUM \
+         SILICON STILERON TIN TORITE TUNGSTEN",
+    ),
+    ("creature", "VALAKKAR XIPHOPOD YORMANDI FLATCAT"),
+    ("plant", "PITAMBU"),
+    (
+        "marker",
+        "CRIMINAL DEFEND DELIVER DROPOFF FRIENDLY HOSTILE HOSTILE-TERRITORY NEUTRAL OBJECTIVE \
+         TARGET PICK-UP ELEVATOR ERT HRT MRT LRT CDF TPF RSI CONSUMPTION",
+    ),
+    (
+        "item",
+        "CONTRABAND DATAPAD EVIDENCE MODULE SOUVENIRS STORAGE WRECKAGE RMC",
+    ),
+];
+
+/// A label that is not a person, by the port's words: the Python's and
+/// IRIS 2.2's.
 pub fn is_world_label(s: &str) -> bool {
-    NON_PLAYER_WORDS
+    is_world_label_as_python(s) || words_hold(&IRIS_22_WORDS, s)
+}
+
+/// By the Python's words alone ([`NON_PLAYER_WORDS`]).
+pub fn is_world_label_as_python(s: &str) -> bool {
+    words_hold(&NON_PLAYER_WORDS, s)
+}
+
+fn words_hold(lists: &[(&str, &str)], s: &str) -> bool {
+    lists
         .iter()
         .any(|(_, words)| words.split(' ').any(|w| w == s))
 }
@@ -167,12 +262,14 @@ pub fn classify_name(raw: &str) -> (NameKind, Option<String>) {
 }
 
 /// [`classify_name`] exactly as sc_detector.classify_name: without the
-/// damaged-serial rule. For checking the port against the Python.
+/// damaged-serial rule and IRIS 2.2's words. For checking the port against
+/// the Python.
 pub fn classify_name_as_python(raw: &str) -> (NameKind, Option<String>) {
     classify(raw, false)
 }
 
-fn classify(raw: &str, damaged_serials: bool) -> (NameKind, Option<String>) {
+/// `port`: the port's own rules - damaged serials, IRIS 2.2's words.
+fn classify(raw: &str, port: bool) -> (NameKind, Option<String>) {
     let s = raw.trim_matches(is_space);
     if s.is_empty() {
         return (NameKind::Unreadable, None);
@@ -182,7 +279,7 @@ fn classify(raw: &str, damaged_serials: bool) -> (NameKind, Option<String>) {
     }
     let upper = s.to_uppercase();
     let s = upper.trim_matches(|c| END_PUNCTUATION.contains(c));
-    if ship_serial(s) || partial_serial(s) || (damaged_serials && damaged_serial(s.as_bytes())) {
+    if ship_serial(s) || partial_serial(s) || (port && damaged_serial(s.as_bytes())) {
         return (NameKind::ShipSerial, Some(s.to_string()));
     }
     if !handle(s) {
@@ -191,7 +288,7 @@ fn classify(raw: &str, damaged_serials: bool) -> (NameKind, Option<String>) {
     if is_unknown_label(s) {
         return (NameKind::UnknownContact, Some(s.to_string()));
     }
-    if is_world_label(s) {
+    if is_world_label_as_python(s) || (port && is_world_label(s)) {
         return (NameKind::WorldLabel, Some(s.to_string()));
     }
     (NameKind::Player, Some(s.to_string()))
@@ -200,6 +297,64 @@ fn classify(raw: &str, damaged_serials: bool) -> (NameKind, Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn iris_22s_words_are_labels_to_the_port_only() {
+        for raw in [
+            "LORVILLE",
+            "Area18",
+            "arc-l1",
+            "HDMS-Anderson",
+            "BRK-127",
+            "PYAM-FARSTAT-1-2",
+            "HOSTILE",
+            "OBJECTIVE",
+            "Pick-up",
+            "Datapad",
+            "HRT",
+            "Tungsten",
+            "Valakkar",
+            "Izlaak.",
+        ] {
+            let (kind, cleaned) = classify_name(raw);
+            assert_eq!(kind, NameKind::WorldLabel, "{raw}");
+            assert_eq!(
+                cleaned.as_deref(),
+                Some(raw.trim_end_matches('.').to_uppercase().as_str())
+            );
+            assert_eq!(classify_name_as_python(raw).0, NameKind::Player, "{raw}");
+        }
+        // Codes shaped like a serial (OM-1, NT-999-XV) were never players:
+        // they are sorted as serials first, in the port as in the Python.
+        assert_eq!(classify_name("OM-3").0, NameKind::ShipSerial);
+        assert_eq!(classify_name("NT-999-XV").0, NameKind::ShipSerial);
+        // The Python's own words are labels to both; words left out are
+        // players to both; and only whole words count.
+        assert_eq!(classify_name("GOLD").0, NameKind::WorldLabel);
+        assert_eq!(classify_name_as_python("GOLD").0, NameKind::WorldLabel);
+        for raw in [
+            "GONZO",
+            "BLADE",
+            "CHECKMATE",
+            "LORVILLE2",
+            "IRONMAN",
+            "XHOSTILE",
+        ] {
+            assert_eq!(classify_name(raw).0, NameKind::Player, "{raw}");
+        }
+        // Every word is upper case, one word, and none is in both lists.
+        for (_, words) in IRIS_22_WORDS {
+            for w in words.split(' ') {
+                assert!(!w.is_empty() && w == w.to_uppercase(), "{w:?}");
+                assert!(!is_world_label_as_python(w), "{w} is the Python's already");
+            }
+        }
+        let n: usize = IRIS_22_WORDS
+            .iter()
+            .map(|(_, w)| w.split(' ').count())
+            .sum();
+        assert_eq!(n, 301);
+    }
 
     #[test]
     fn serials_take_the_ocrs_fullwidth_digits_as_python_does() {

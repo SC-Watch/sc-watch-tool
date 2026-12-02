@@ -110,8 +110,9 @@ impl FrameReader {
     }
 
     /// Reads exactly as sc-watch's Python does: without the port's
-    /// deliberate improvements (PORT.md) - IRIS 2.1's line join and the
-    /// damaged-serial rule. For checking the port against the Python.
+    /// deliberate improvements (PORT.md) - IRIS 2.1's line join, the
+    /// damaged-serial rule and IRIS 2.2's non-player words. For checking the
+    /// port against the Python.
     pub fn as_python(mut self) -> Self {
         self.settings.band_join = false;
         self.ops.clear();

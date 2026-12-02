@@ -7,7 +7,9 @@
 mod common;
 
 use common::check;
-use scw_vision::names::{classify_name, classify_name_as_python, vote};
+use scw_vision::names::{
+    classify_name, classify_name_as_python, is_world_label, is_world_label_as_python, vote,
+};
 use serde_json::Value;
 
 fn s(v: &Value) -> &str {
@@ -68,8 +70,9 @@ fn handles_are_not_damaged_serials() {
     }
 }
 
-/// Exactly the Python's answers without the damaged-serial rule; with it,
-/// the same except where that rule makes a Python 'player' a serial.
+/// Exactly the Python's answers without the port's own rules; with them,
+/// the same except where the damaged-serial rule makes a Python 'player' a
+/// serial, or IRIS 2.2's words make one a world label.
 #[test]
 fn classify() {
     check("classify_name", |c| {
@@ -86,7 +89,14 @@ fn classify() {
         let (kind, cleaned) = classify_name(raw);
         let same = want == (kind.as_str(), cleaned.as_deref());
         let damaged = want.0 == "player" && kind.as_str() == "ship_serial";
-        (!same && !damaged).then(|| format!("{raw:?}: {want:?} vs {:?}", (kind.as_str(), cleaned)))
+        let iris_22 = want.0 == "player"
+            && kind.as_str() == "world_label"
+            && cleaned.as_deref() == want.1
+            && want
+                .1
+                .is_some_and(|c| is_world_label(c) && !is_world_label_as_python(c));
+        (!same && !damaged && !iris_22)
+            .then(|| format!("{raw:?}: {want:?} vs {:?}", (kind.as_str(), cleaned)))
     });
 }
 
