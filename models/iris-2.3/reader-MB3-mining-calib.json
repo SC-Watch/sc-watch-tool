@@ -1,0 +1,72 @@
+{
+ "file": "MB3-mining.bin",
+ "list": "calib256.npz",
+ "rows": 256,
+ "note": "activation A(i+1) = output of layer i after ReLU and the residual add (float pass of the file's weights, PyTorch CPU float32, crop rule of readerlib.raw_row_input); the 7-bit clip of layer i is its plain max (no percentile); the last layer is not requantised, so it has no entry; rows = the ready base inputs of the npz (rows listed in the csv beside it)",
+ "layers": [
+  {
+   "layer": "l1",
+   "index": 0,
+   "values": 15814656,
+   "max": 12.513252258300781,
+   "min": 0.0,
+   "negative": 0
+  },
+  {
+   "layer": "l2",
+   "index": 1,
+   "values": 5930496,
+   "max": 14.933780670166016,
+   "min": 0.0,
+   "negative": 0
+  },
+  {
+   "layer": "l3",
+   "index": 2,
+   "values": 2965248,
+   "max": 18.700756072998047,
+   "min": 0.0,
+   "negative": 0
+  },
+  {
+   "layer": "l4",
+   "index": 3,
+   "values": 2965248,
+   "max": 15.626096725463867,
+   "min": 0.0,
+   "negative": 0
+  },
+  {
+   "layer": "l5",
+   "index": 4,
+   "values": 2471040,
+   "max": 13.155619621276855,
+   "min": 0.0,
+   "negative": 0
+  },
+  {
+   "layer": "collapse",
+   "index": 5,
+   "values": 1317888,
+   "max": 10.474874496459961,
+   "min": 0.0,
+   "negative": 0
+  },
+  {
+   "layer": "t1",
+   "index": 6,
+   "values": 1317888,
+   "max": 18.81980323791504,
+   "min": 0.0,
+   "negative": 0
+  },
+  {
+   "layer": "t2",
+   "index": 7,
+   "values": 1317888,
+   "max": 26.80254364013672,
+   "min": 0.0,
+   "negative": 0
+  }
+ ]
+}
