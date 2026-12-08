@@ -25,14 +25,14 @@
  {
   "key": "mining",
   "label": "Mining overlay",
-  "blurb": "What a scanned rock is, drawn under the scanner's signal. Off by default: while off, none of it runs.",
+  "blurb": "What a scanned rock is, drawn under the scanner's signal box. IRIS 2.3's reader. Off by default: while off, none of it runs.",
   "fields": [
    {
     "key": "mining",
     "label": "Mining overlay",
     "type": "choice",
     "default": "off",
-    "help": "Reads the mining scanner's signal - the number above the compass - and draws what it is just under it: the rock and how many, from IRIS's table of signals (your copy: mining.txt in the data folder). A click-through window over the game, which needs borderless windowed. 'off' runs none of it: nothing read, nothing captured for it, no window.",
+    "help": "Finds the mining scanner's signal box in the HUD, follows it as your head turns, reads its number and draws what it is just under it, tilted as the HUD is: the rock and how many, from IRIS's table of signals (your copy: mining.txt in the data folder). IRIS 2.3's reader - two small networks, one finding the box, one reading its digits - and its tracking. A click-through window over the game, which needs borderless windowed. 'off' runs none of it: nothing read, nothing captured for it, no window.",
     "choices": [
      "off",
      "on"
@@ -61,7 +61,7 @@
     "label": "Keep the last label",
     "type": "float",
     "default": 10.0,
-    "help": "The game drops and flashes its own signal number; the label stays up this long after it went, unless another rock's label replaces it. 0 takes it down with the number, as IRIS does.",
+    "help": "The game drops and flashes its own signal number; the label stays up this long after it went - under the box while it is still there, where it was once it has gone - unless another rock's label replaces it. 0 takes it down with the number, as IRIS does.",
     "choices": [],
     "lo": 0.0,
     "hi": 60.0,
@@ -74,13 +74,91 @@
     "label": "Mining label size",
     "type": "int",
     "default": 150,
-    "help": "The label's letters, as a share of the signal's own digit height. IRIS's default is 150.",
+    "help": "The label's letters, as a share of the signal's own digit height (IRIS's label zoom). IRIS's default is 150.",
     "choices": [],
-    "lo": 50,
-    "hi": 400,
+    "lo": 100,
+    "hi": 200,
     "unit": "%",
     "restart": "watcher",
     "advanced": false
+   },
+   {
+    "key": "mining_rate",
+    "label": "Mining reads a second",
+    "type": "int",
+    "default": 60,
+    "help": "Once it has a signal box: how many times a second it is read and the label moved with it. 0 reads every frame the game draws, as IRIS does; 30 is half the work of 60. Below 12 counts as 12.",
+    "choices": [],
+    "lo": 0,
+    "hi": 240,
+    "unit": "/s",
+    "restart": "watcher",
+    "advanced": false
+   },
+   {
+    "key": "mining_boundary_top",
+    "label": "Mining search: top",
+    "type": "int",
+    "default": 400,
+    "help": "IRIS's mining tracking boundary: while nothing is locked, the signal box is looked for from this many pixels down to 'Mining search: bottom', in pixels of a 1440-line screen (scaled to yours).",
+    "choices": [],
+    "lo": 0,
+    "hi": 1400,
+    "unit": "px",
+    "restart": "watcher",
+    "advanced": true
+   },
+   {
+    "key": "mining_boundary_bottom",
+    "label": "Mining search: bottom",
+    "type": "int",
+    "default": 600,
+    "help": "The bottom of IRIS's mining tracking boundary, in pixels of a 1440-line screen; at least 40 below the top.",
+    "choices": [],
+    "lo": 40,
+    "hi": 1440,
+    "unit": "px",
+    "restart": "watcher",
+    "advanced": true
+   },
+   {
+    "key": "mining_boundary_width",
+    "label": "Mining search: width",
+    "type": "int",
+    "default": 300,
+    "help": "The width of IRIS's mining tracking boundary about the screen's middle, in pixels of a 1440-line screen.",
+    "choices": [],
+    "lo": 100,
+    "hi": 10000,
+    "unit": "px",
+    "restart": "watcher",
+    "advanced": true
+   },
+   {
+    "key": "mining_fov",
+    "label": "Game field of view",
+    "type": "str",
+    "default": "auto",
+    "help": "The game's vertical field of view, which tilts the HUD and so the label: 'auto' reads it from the game's attributes.xml, as IRIS does (found from the running game, or the default install folders), or give it in degrees (20-150).",
+    "choices": [],
+    "lo": null,
+    "hi": null,
+    "unit": "",
+    "restart": "watcher",
+    "advanced": true
+   },
+   {
+    "key": "mining_game_folder",
+    "label": "Game folder",
+    "type": "str",
+    "default": "",
+    "help": "The game's folder (the one with Bin64 and user in it, e.g. C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE), for its field of view, when it is not found from the running game. Empty: found.",
+    "choices": [],
+    "lo": null,
+    "hi": null,
+    "unit": "",
+    "restart": "watcher",
+    "advanced": true
    }
   ]
  }

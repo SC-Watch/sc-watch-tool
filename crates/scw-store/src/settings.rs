@@ -33,6 +33,12 @@ pub const RUST_ONLY: &[&str] = &[
     "mining_key",
     "mining_label_hold",
     "mining_label_size",
+    "mining_rate",
+    "mining_boundary_top",
+    "mining_boundary_bottom",
+    "mining_boundary_width",
+    "mining_fov",
+    "mining_game_folder",
 ];
 
 /// This port's own words for some of settings.py's fields
@@ -460,6 +466,12 @@ pub struct Settings {
     pub mining_key: String,
     pub mining_label_hold: f64,
     pub mining_label_size: i64,
+    pub mining_rate: i64,
+    pub mining_boundary_top: i64,
+    pub mining_boundary_bottom: i64,
+    pub mining_boundary_width: i64,
+    pub mining_fov: String,
+    pub mining_game_folder: String,
 }
 
 impl Settings {

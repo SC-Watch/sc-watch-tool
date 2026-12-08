@@ -12,6 +12,7 @@ pub mod config;
 pub mod console;
 pub mod debuglog;
 pub mod enricher;
+pub mod gamefov;
 pub mod live;
 pub mod mining;
 pub mod program;

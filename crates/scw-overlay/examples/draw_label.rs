@@ -1,5 +1,6 @@
-//! Draws a few mining labels with the system font into one PNG, over a
-//! grey-blue backdrop like the game's sky, to look at the drawing.
+//! Draws a few mining labels flat (IRIS 2.3's MiningSprite) with the system
+//! font into one PNG, over a grey-blue backdrop like the game's sky, to
+//! look at the drawing. The watcher warps them under the signal box.
 //!
 //!     cargo run --release -p scw-overlay --example draw_label -- out.png
 use scw_overlay::{Label, Painter};
@@ -18,7 +19,7 @@ fn main() {
             rgb[i + 2] = 170;
         }
     }
-    // text, signal x and y, digit height, text and back colours (BGR)
+    // text, where, digit height, text and back colours (BGR)
     type Sample<'a> = (&'a str, f64, f64, f64, [u8; 3], [u8; 3]);
     let labels: [Sample; 4] = [
         (
@@ -50,15 +51,14 @@ fn main() {
     for (text, sx, sy, dh, tc, bc) in labels {
         let label = Label {
             text: text.into(),
-            signal: [sx, sy, 110.0, dh + 4.0],
             digit_height: dh,
             text_bgr: tc,
             back_bgr: bc,
         };
-        let d = painter.draw(&label, 1.5).unwrap();
+        let d = painter.sprite(&label, 1.5).unwrap();
         for y in 0..d.height {
             for x in 0..d.width {
-                let (px, py) = (d.x as usize + x, d.y as usize + y);
+                let (px, py) = (sx as usize + x, sy as usize + y);
                 if px >= w || py >= h {
                     continue;
                 }

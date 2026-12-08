@@ -15,6 +15,7 @@ it - or against OpenCV and IRIS, which it was itself checked against.
 | 1b | IRIS 2.2's reader (`scw_vision::pixel`): its finder and reader networks in 8 bits, the plate read around them | **done** - identical to IRIS 2.2's own C# on every synthetic case (below); the default `iris` reader, 2.1 a setting away; real frames next |
 | 2 | The watcher on Windows: capture (with HDR), keys, store, RSI client, audio | **capture, keys, the JSON config files, audio, report flags, sc-watch.db, watchlist.db, the RSI client with its cache and HTTPS, sharing, housekeeping and settings done**; **the watcher done** (the `sc-watch-watcher` program, IRIS reader only: whole sessions identical to watch.py on 122 real frames); **the page's server done** (`sc-watch-ui`: every route identical to ui_server.py, and on the real data) |
 | 2a | The mining overlay (IRIS's), on the phase 1 and 2 pieces | **under way**: plan below; steps 1-5 **done**: the reading logic, the reader and the tracker identical to IRIS's own C#; the live loop, the settings and the pause key; the overlay window on Windows and on Linux (Wayland layer shell, X11); its state on the page |
+| 2b | IRIS 2.3's mining reader (`scw_vision::signal`): two networks, head tracking, the label warped under the box | **done** - identical to IRIS 2.3's own C# on every synthetic case and a whole clip (below); the watcher's mining overlay; real frames next |
 | 3 | One process and the page | **done**: `sc-watch` runs the watcher and the page in one process - restarts and settings without files, one lookup client, the page told of every commit; identical to watch.py + ui_server.py on real frames |
 | 4 | Linux on Bazzite (KDE): portal capture, evdev, speech-dispatcher, layer-shell overlay | **under way**: keys and joysticks (evdev), speech and tones, the data folder, capture through the screen-cast portal and PipeWire (Wayland, Wine's Wayland driver) and of X11 windows, and a portable Linux build, tested on CI's Ubuntu; HDR and testing on the real PC next |
 | 5 | OCR: chat reads, and the legacy OCR reader for in-game HDR | **under way** (below): step 1 **done** - `scw-ocr`, RapidOCR's answers from the same models under rten (pure Rust); step 2 **done** - the legacy reader (`scw_ocr::legacy`), sc_detector's reads; step 3 **done** - chat reads (`scw_ocr::chat`), chat.py's; step 4 **done** - in the watcher: reader `iris` or `ocr`, the chat key with either; step 5 **done** - the detector sized per use, measured: full reads about five times faster |
@@ -851,6 +852,51 @@ python3 $F/make_signal_sequence.py CLIP 1
 $B track CLIP/sequence.txt $F/signal/out/track.jsonl $F/signal/track 0.1
 cp CLIP/sequence.txt $F/signal/track/
 ```
+
+`examples/profile_signal.rs` times the clip (on a 2.1 GHz cloud core at
+1920x1080: a search 1.9 ms, a tracked look 2.6 ms, a look and a read
+4.5 ms).
+
+### In the watcher
+
+The mining overlay (`scw-watch/src/mining.rs`) runs on `MiningTracker`
+now; phase 2a's digit reader (`scw_vision::mining`'s reader and tracker)
+stays only for its own parity tests, and its table is shared.
+
+- **Pacing.** While nothing is locked, the tracking boundary is grabbed 8
+  times a second; once locked, MiningWorker.Prepare's window round where
+  the box is led on to, at `mining_rate` a second (60; 0 for every frame,
+  as IRIS). A grab that finds no new frame (Desktop Duplication between
+  the game's frames) is tried again 3 ms later, for an interval; a still
+  screen then goes back to the usual rate. The idle loop sleeps only until
+  the next grab is due.
+- **The label** is IRIS's: OverlayPainter.MiningSprite drawn flat
+  (`scw_overlay::Painter::sprite`), placed and warped under
+  `MiningBoxAt(now)` as BracketRenderer.PresentLabel does, on its
+  half-pixel grid (LabelSnapHoldPx), the surface a pixel round the quad.
+  The window is sent a picture only when its pixels change, and its thread
+  shows only the newest it was sent; on Windows it re-asserts topmost once
+  a second, not on every picture.
+- **The field of view** (`gamefov.rs`): IRIS's StarCitizenDisplaySettings -
+  `FOV` in `user/client/0/Profiles/default/attributes.xml`, else the newest
+  profile's, 20 to 150 degrees - found from the running StarCitizen.exe
+  (on Linux a Wine process, its path read through WINEPREFIX), else the
+  launcher's default folders (and on Linux ~/Games/star-citizen and
+  ~/.wine), or `mining_game_folder`; read again when it changes. Until it
+  is known, IRIS's 70. `mining_fov` set to degrees overrides it.
+- **New settings**: `mining_rate`, `mining_boundary_top`, `_bottom` and
+  `_width` (IRIS's mining_boundary_*_px, fitted as AppSettingsToml does),
+  `mining_fov`, `mining_game_folder`; `mining_label_size` is IRIS's label
+  zoom, 100 to 200 %.
+- **Not IRIS, on purpose**: the label stays `mining_label_hold` seconds
+  after the game drops its number - under the box while it is still
+  followed, where it was once it has gone. Where the screen capture sees
+  the overlay window (Linux; Windows leaves it out, WDA_EXCLUDEFROMCAPTURE,
+  as IRIS does), the label's pixels in a crop are filled from the row above
+  them before it is read.
+
+SC-Watch/sc-watch-mining-overlay is the same overlay on its own, its
+`scw-*` crates copied from these.
 
 ## One process (phase 3)
 

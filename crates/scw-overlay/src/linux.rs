@@ -125,6 +125,12 @@ impl OverlayWindow {
     pub fn kind(&self) -> &'static str {
         self.kind
     }
+
+    /// Whether the screen capture leaves the window out (not on Linux: the
+    /// label is in the pictures the reader gets).
+    pub fn left_out_of_capture(&self) -> bool {
+        false
+    }
 }
 
 impl Drop for OverlayWindow {
@@ -138,20 +144,28 @@ impl Drop for OverlayWindow {
 
 fn run(rx: Receiver<Command>, mut b: Box<dyn Backend>) {
     let mut said = false;
-    loop {
-        match rx.recv_timeout(Duration::from_millis(50)) {
-            Ok(Command::Screen(w, h)) => b.screen(w, h),
-            Ok(Command::Show(d)) => {
-                if let Err(e) = b.show(&d)
-                    && !said
-                {
-                    eprintln!("  ! mining overlay: {e}");
-                    said = true;
+    'run: loop {
+        let commands = match rx.recv_timeout(Duration::from_millis(50)) {
+            Ok(first) => crate::newest(first, &rx, |c| {
+                matches!(c, Command::Show(_) | Command::Hide)
+            }),
+            Err(RecvTimeoutError::Disconnected) => break,
+            Err(RecvTimeoutError::Timeout) => Vec::new(),
+        };
+        for command in commands {
+            match command {
+                Command::Screen(w, h) => b.screen(w, h),
+                Command::Show(d) => {
+                    if let Err(e) = b.show(&d)
+                        && !said
+                    {
+                        eprintln!("  ! mining overlay: {e}");
+                        said = true;
+                    }
                 }
+                Command::Hide => b.hide(),
+                Command::Quit => break 'run,
             }
-            Ok(Command::Hide) => b.hide(),
-            Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => break,
-            Err(RecvTimeoutError::Timeout) => {}
         }
         b.pump();
     }
