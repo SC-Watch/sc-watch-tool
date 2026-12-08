@@ -168,7 +168,7 @@ impl FinderModel {
     }
 }
 
-fn sigmoid(logit: f32) -> f32 {
+pub(crate) fn sigmoid(logit: f32) -> f32 {
     1.0f32 / (1.0f32 + (-logit).exp())
 }
 
@@ -271,6 +271,14 @@ impl PlateFinder {
 
     /// PlateFinder.Run: the plates in a BGR (or BGRA) picture of this size.
     pub fn run(&mut self, image: &Image<u8>, tau: f64) -> Vec<FinderCandidate> {
+        self.run_net(image);
+        self.read_out(tau)
+    }
+
+    /// The network on a picture of this size, its heads left in [`Self::head`]
+    /// for whoever reads them (the plates here, IRIS 2.3's mining finder the
+    /// signal's box).
+    pub fn run_net(&mut self, image: &Image<u8>) {
         assert!(
             image.width == self.width
                 && image.height == self.height
@@ -286,7 +294,21 @@ impl PlateFinder {
         };
         self.fill_input(work);
         self.forward();
-        self.read_out(tau)
+    }
+
+    /// The model this finder runs.
+    pub fn model(&self) -> &FinderModel {
+        &self.model
+    }
+
+    /// The picture's pixels per work pixel, across and down.
+    pub fn scale(&self) -> (f64, f64) {
+        (self.scale_x, self.scale_y)
+    }
+
+    /// The text line's height at the work size.
+    pub fn line_work(&self) -> f64 {
+        self.line_work
     }
 
     /// PlateFinder.FillQuantInput: the picture's bytes into the first
@@ -338,7 +360,8 @@ impl PlateFinder {
         }
     }
 
-    fn at(&self, c: usize, y: usize, x: usize) -> f32 {
+    /// Head `c` at cell (`y`, `x`) of the last run.
+    pub fn at(&self, c: usize, y: usize, x: usize) -> f32 {
         let (ho, wo) = *self.shapes.last().unwrap();
         self.head[(c * ho + y) * wo + x]
     }

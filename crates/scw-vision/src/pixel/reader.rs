@@ -19,6 +19,9 @@ pub const LINE_UNIT_AT_1440: f64 = 12.0;
 /// The widest a row may be, sized (PixelReader's MaxBaseWidth).
 const MAX_BASE_WIDTH: usize = 1024;
 
+/// What IRIS 2.3's mining reader reads.
+pub const MINING_CHARSET: &str = "0123456789,";
+
 /// The line unit for a game window this many lines tall.
 pub fn line_unit(window_height: usize) -> f64 {
     LINE_UNIT_AT_1440 * window_height as f64 / 1440.0
@@ -63,6 +66,28 @@ impl ReaderModel {
     /// ReaderQuant's checks and quantisation, and ShippedModels.LoadReader's:
     /// the reader must read names and distances.
     pub fn new(file: ReaderFile, calibration: &Calibration) -> Result<Self, ModelError> {
+        let model = Self::quantised(file, calibration)?;
+        if !model.reads_names() || !model.reads_distances() {
+            return Err(ModelError(
+                "the shipped reader does not read names and distances in 8-bit".into(),
+            ));
+        }
+        Ok(model)
+    }
+
+    /// IRIS 2.3's mining reader (ShippedModels.LoadMiningReader): digits
+    /// and commas, nothing else.
+    pub fn mining(file: ReaderFile, calibration: &Calibration) -> Result<Self, ModelError> {
+        if file.charset.iter().collect::<String>() != MINING_CHARSET {
+            return Err(ModelError(
+                "the shipped mining reader does not read digits and commas".into(),
+            ));
+        }
+        Self::quantised(file, calibration)
+    }
+
+    /// ReaderQuant's checks and quantisation, whatever the reader reads.
+    fn quantised(file: ReaderFile, calibration: &Calibration) -> Result<Self, ModelError> {
         if !file.raw {
             return Err(ModelError(
                 "the reader standardises its input; only raw-input readers are read now".into(),
@@ -136,17 +161,11 @@ impl ReaderModel {
             .map_err(ModelError)?;
             layers.push(q);
         }
-        let model = ReaderModel {
+        Ok(ReaderModel {
             file,
             layers,
             scales,
-        };
-        if !model.reads_names() || !model.reads_distances() {
-            return Err(ModelError(
-                "the shipped reader does not read names and distances in 8-bit".into(),
-            ));
-        }
-        Ok(model)
+        })
     }
 
     /// It has every letter a distance line uses.
@@ -478,6 +497,24 @@ fn best(lp: &[f32], step: usize, classes: usize) -> usize {
         }
     }
     best
+}
+
+/// PixelReader.Greedy: the letters' text and the least margin (NaN with
+/// no letters; a NaN margin is dropped by the next one, as Math.Min goes).
+pub fn greedy(lp: &[f32], steps: usize, classes: usize, charset: &[char]) -> (String, f64) {
+    let mut text = String::new();
+    let mut least = f64::NAN;
+    for (k, _, margin) in greedy_letters(lp, steps, classes) {
+        least = if least.is_nan() {
+            margin
+        } else if margin.is_nan() {
+            f64::NAN
+        } else {
+            least.min(margin)
+        };
+        text.push(charset[k - 1]);
+    }
+    (text, least)
 }
 
 /// PixelReader.GreedyLetters: each run of one best class (not the blank)

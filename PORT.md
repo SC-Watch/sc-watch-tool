@@ -772,6 +772,82 @@ The steps, each checked before the next:
 Credit: IRIS's mining reader, digit shapes and table are on the licence
 page (`about.hbs`) with its name reader.
 
+## IRIS 2.3's mining reader (phase 2b)
+
+IRIS 2.3.0 (2026-12-07) replaced the mining reader phase 2a ported; the
+name finder and reader are unchanged (so 2.3 does nothing for names read
+short, like RIPPSH for RIPPSHOTT). Gone: the ink band, the digit cells,
+the stored digit shapes and the fusion of reads. In their place, two more
+networks on 2.2's 8-bit code:
+
+- **The finder** (finder-MF1.bin, 62 KB) looks at the picture at half its
+  1440-line size and, per 8 x 8 cell of that, gives a heat, the signal box's four
+  corners and whether the box is "off" (greyed, no number to read).
+- **The reader** (reader-MB3-mining.bin, 4.2 MB) reads the box,
+  straightened by a perspective warp to 12-pixel digits, over
+  `0123456789,`; a value needs every letter 3 nats sure and at most 7
+  digits.
+- **Search** (ScanWorker.SearchMining, 6-8 times a second): the finder over
+  the tracking boundary, a new setting (400 to 600 lines down, 300 wide, at
+  1440) - the scanner's box only, not the whole screen.
+- **Locked** (MiningWorker, at the game's frame rate, at least 12 a
+  second): the finder over a 640 x 320 window round where the box is
+  expected, the box kept if it is near and the right size, read 30 times a
+  second, a new value needing 2 reads (MiningLabelState).
+- **The label follows the head**: the box's corners steadied by a One Euro
+  filter on its pose (centre, size, the HUD's perspective at the game's
+  field of view, from `attributes.xml`), nudged onto the digits' ink
+  between reads (BoxInk), led by the place's velocity; the label - the
+  value's name on a rounded box, 150% of the HUD's digits by default - is
+  drawn as a picture warped under the box (MiningLabelWarp), so it tilts
+  with the HUD.
+
+IRIS's own app changes have no counterpart here: the notification sounds,
+the panel's rows for the new settings.
+
+**The port** (`scw_vision::signal`): MiningFinder, MiningBoxReader,
+MiningSignalReader, MiningState and MiningLabelState, LabelColours,
+BoxPoseFilter and its held size, HudFov and HudView, LabelPlace, BoxInk,
+MiningLabelWarp, IndexModel.MiningBoxAt, and `MiningTracker`, which feeds
+them one capture at a time as ScanWorker and MiningWorker do. OpenCV's
+perspective and affine warps (`cv::warp`) to the bit: the block scheme,
+the 5-bit interpolation table, the replicated border. The table and the
+label's words are phase 2a's.
+
+**Held to IRIS's own C#.** `tests/fixtures/iris23_bench` runs IRIS 2.3's
+Core classes, unchanged, under .NET 10. Synthetic scanner frames
+(make_signal_frames.py: the box with its icon and a value, tilted and
+tilted, over varied ground, 1080 and 1440 lines), cut to track windows by
+make_signal_fixtures.py:
+
+| | cases | identical |
+|---|---|---|
+| finder candidates (score, cell, four corners, off) at tau 0.05 | 2,432 of 2,520 in 205 looks | to the bit |
+| searches and tracked looks (expected, a little off, far, unread), at IRIS's tau and at 0.1 | 205 x 2 (90 boxes, 35 read) | to the bit, with the straightened box's SHA-1 |
+| boxes read from given corners | 123 | to the bit |
+| BoxInk runs (learning, refining, a value change, a look off) | 1,148 looks, 393 refined | to the bit |
+| pose, place, HUD perspective, MiningBoxAt | 4 runs x 90 steps | to the bit |
+| HudView.Box | 60 | to the bit |
+| LabelColours, MiningLabelState | 3 x 40, 4 x 60 steps | yes |
+| MiningLabelWarp's quad and drawn pixels | 12 | to the bit (SHA-1) |
+
+In CI, `tests/signal_golden.rs`. MF1 takes few of the synthetic boxes at
+IRIS's own tau of 0.5 (none here); the 0.1 run is there so the read path
+runs at all. Real frames are the next check. To make the fixtures again
+(F = crates/scw-vision/tests/fixtures):
+
+```
+python3 $F/make_signal_frames.py FRAMES 8 3 2560 1440    # and 8 4, 8 5; 6 7 1920 1080
+python3 $F/make_signal_fixtures.py FRAMES $F/signal 11
+dotnet build -c Release -p:IrisCore=/path/to/IRIS/Core/Iris.Core.csproj $F/iris23_bench
+B="dotnet $F/iris23_bench/bin/Release/net10.0/IrisBench.dll"
+$B looks $F/signal/looks.txt $F/signal/out/looks.jsonl
+$B looks $F/signal/looks.txt $F/signal/out/looks_low.jsonl 0.1
+$B boxes $F/signal/boxes.txt $F/signal/out/boxes.jsonl
+$B ink $F/signal/ink.txt $F/signal/out/ink.jsonl
+$B units $F/signal/out/units.json
+```
+
 ## One process (phase 3)
 
 `sc-watch` is the watcher and its page in one process (crate `scw-app`). It

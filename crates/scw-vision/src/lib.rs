@@ -18,5 +18,6 @@ pub mod mining;
 pub mod names;
 pub mod pipeline;
 pub mod pixel;
+pub mod signal;
 
 pub use image::{Image, Rect};

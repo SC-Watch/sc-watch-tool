@@ -1,0 +1,72 @@
+{
+  "file": "finder-MF1.bin",
+  "list": "calib.csv",
+  "images": 141,
+  "note": "plain maximum of every layer\u0027s output (Core\u0027s float PixelConv after ReLU and the residual add, real channels and cells only) over the calibration pictures; the last layer (heads) is not requantised and needs no clip (FinderQuant)",
+  "layers": [
+    {
+      "layer": "stem0",
+      "index": 0,
+      "values": 695923200,
+      "max": 19.244709014892578,
+      "min": 0,
+      "negative": 0
+    },
+    {
+      "layer": "stem1",
+      "index": 1,
+      "values": 173980800,
+      "max": 23.255746841430664,
+      "min": 0,
+      "negative": 0
+    },
+    {
+      "layer": "stem2",
+      "index": 2,
+      "values": 43495200,
+      "max": 5.485108852386475,
+      "min": 0,
+      "negative": 0
+    },
+    {
+      "layer": "ctx0",
+      "index": 3,
+      "values": 43495200,
+      "max": 8.775202751159668,
+      "min": 0,
+      "negative": 0
+    },
+    {
+      "layer": "ctx1",
+      "index": 4,
+      "values": 43495200,
+      "max": 15.26224422454834,
+      "min": 0,
+      "negative": 0
+    },
+    {
+      "layer": "ctx2",
+      "index": 5,
+      "values": 43495200,
+      "max": 15.26224422454834,
+      "min": 0,
+      "negative": 0
+    },
+    {
+      "layer": "ctx3",
+      "index": 6,
+      "values": 43495200,
+      "max": 21.00510025024414,
+      "min": 0,
+      "negative": 0
+    },
+    {
+      "layer": "head",
+      "index": 7,
+      "values": 38058300,
+      "max": 16.616518020629883,
+      "min": -30.935527801513672,
+      "negative": 19189848
+    }
+  ]
+}
