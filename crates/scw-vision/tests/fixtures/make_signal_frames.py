@@ -12,10 +12,7 @@
 import json, math, os, random, sys
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-out = sys.argv[1]; n = int(sys.argv[2]); seed = int(sys.argv[3])
-W, H = int(sys.argv[4]), int(sys.argv[5])
-random.seed(seed)
-os.makedirs(out, exist_ok=True)
+W, H = 2560, 1440  # set by main, or by make_signal_sequence.py
 fonts = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
          "/usr/share/fonts/opentype/inter/Inter-Bold.otf", "/usr/share/fonts/opentype/inter/Inter-SemiBold.otf",
          "/usr/share/fonts/opentype/inter/Inter-Medium.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
@@ -113,25 +110,35 @@ def perspective(img, corners):
     return tilted, moved
 
 
-truth = {}
-for i in range(n):
-    img = background()
-    boxes = []
-    for _ in range(random.choice([1, 1, 1, 2])):
-        digit = random.uniform(8, 22) * H / 1440
-        text = number()
-        box, corners = signal_box(text, digit)
-        if random.random() < 0.7:
-            box, corners = perspective(box, corners)
-        x = random.randint(int(W * 0.25), int(W * 0.7))
-        y = random.randint(int(H * 0.2), int(H * 0.7))
-        img.paste(box, (x, y), box)
-        # corners as pixel centres (PIL draws a corner at the pixel's edge)
-        boxes.append({"text": text, "corners": [[x + cx - 0.5, y + cy - 0.5] for cx, cy in corners]})
-    if random.random() < 0.3:
-        img = img.filter(ImageFilter.GaussianBlur(random.uniform(0.3, 0.9)))
-    name = f"s{seed}_{i:03d}.png"
-    img.save(os.path.join(out, name))
-    truth[name] = boxes
-with open(os.path.join(out, f"truth_s{seed}.json"), "w") as f:
-    json.dump(truth, f, indent=1)
+def main():
+    global W, H
+    out = sys.argv[1]; n = int(sys.argv[2]); seed = int(sys.argv[3])
+    W, H = int(sys.argv[4]), int(sys.argv[5])
+    random.seed(seed)
+    os.makedirs(out, exist_ok=True)
+    truth = {}
+    for i in range(n):
+        img = background()
+        boxes = []
+        for _ in range(random.choice([1, 1, 1, 2])):
+            digit = random.uniform(8, 22) * H / 1440
+            text = number()
+            box, corners = signal_box(text, digit)
+            if random.random() < 0.7:
+                box, corners = perspective(box, corners)
+            x = random.randint(int(W * 0.25), int(W * 0.7))
+            y = random.randint(int(H * 0.2), int(H * 0.7))
+            img.paste(box, (x, y), box)
+            # corners as pixel centres (PIL draws a corner at the pixel's edge)
+            boxes.append({"text": text, "corners": [[x + cx - 0.5, y + cy - 0.5] for cx, cy in corners]})
+        if random.random() < 0.3:
+            img = img.filter(ImageFilter.GaussianBlur(random.uniform(0.3, 0.9)))
+        name = f"s{seed}_{i:03d}.png"
+        img.save(os.path.join(out, name))
+        truth[name] = boxes
+    with open(os.path.join(out, f"truth_s{seed}.json"), "w") as f:
+        json.dump(truth, f, indent=1)
+
+
+if __name__ == "__main__":
+    main()
