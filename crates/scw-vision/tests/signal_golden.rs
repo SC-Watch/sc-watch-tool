@@ -12,7 +12,11 @@
 //! - boxes.jsonl: MiningBoxReader on given corners;
 //! - ink.jsonl: BoxInk.Refine runs;
 //! - units.json: BoxPoseFilter, LabelPlace, HudFov, IndexModel.MiningBoxAt,
-//!   HudView.Box, LabelColours, MiningLabelState and MiningLabelWarp.
+//!   HudView.Box, LabelColours, MiningLabelState and MiningLabelWarp;
+//! - track.jsonl: a clip (make_signal_sequence.py: found, followed, its
+//!   value changed, gone, found again) through ScanWorker's search and
+//!   MiningWorker, against MiningTracker - per frame the area captured, the
+//!   search's look and the lock.
 
 mod pixel;
 mod signal;
@@ -26,10 +30,11 @@ use scw_vision::signal::place::LabelPlace;
 use scw_vision::signal::pose::{BoxPoseFilter, HudFov, focal_from_fov, hud_box};
 use scw_vision::signal::reader::Expected;
 use scw_vision::signal::state::{LabelColours, MiningLabelState};
+use scw_vision::signal::tracker::MiningEvent;
 use scw_vision::signal::warp::{self, LabelSprite};
 use scw_vision::signal::{
     Bgr, BoxCorners, MiningFinder, MiningSettings, MiningSignalReader, MiningState, MiningTable,
-    PixelRect, Point2d, SignalRead, SignalState,
+    MiningTracker, PixelRect, Point2d, SignalRead, SignalState,
 };
 use scw_vision::{Image, Rect};
 use serde_json::{Value, json};
@@ -606,5 +611,89 @@ fn labels_warped_as_iris_draws_them() {
     assert!(
         check_steps("warp", 0, want, &got),
         "label warps differ from IRIS's"
+    );
+}
+
+fn lock(m: Option<&MiningState>) -> Value {
+    let Some(m) = m else { return Value::Null };
+    json!({
+        "lockedMs": d(m.locked_ms),
+        "corners": quad(&m.corners),
+        "box": rect(m.signal_box),
+        "digit": d(m.digit_height),
+        "textColour": colour(m.text_colour),
+        "backColour": colour(m.back_colour),
+        "value": m.value,
+        "label": m.label,
+        "cornersMs": d(m.corners_ms),
+        "velocity": [d(m.velocity_x), d(m.velocity_y)],
+        "place": [d(m.place_x), d(m.place_y)],
+    })
+}
+
+/// The clip as IRIS's pipeline runs it: searched while nothing is locked,
+/// then followed in a track window round where the box should be.
+#[test]
+fn tracker_follows_as_iris_does() {
+    let m = signal::models();
+    let dir = fixtures().join("track");
+    let head = lines(&dir.join("sequence.txt"))[0].clone();
+    let h: Vec<&str> = head.split_whitespace().collect();
+    let (ww, wh, interval, fov) = (i(h[0]), i(h[1]), f(h[2]), f(h[3]));
+    let want = jsonl(&fixtures().join("out/track.jsonl"));
+    let settings = MiningSettings {
+        finder_tau: 0.1,
+        ..MiningSettings::default()
+    };
+    let mut tracker = MiningTracker::new(settings, &m, MiningTable::embedded());
+    tracker.game_fov_degrees = fov;
+    let mut latest = f64::NEG_INFINITY;
+    let (mut labels, mut ended, mut locks) = (Vec::new(), 0, 0);
+    for (n, w) in want.iter().enumerate() {
+        let ms = json_f64(&w["ms"]);
+        let searching = tracker.locked().is_none();
+        let area = tracker.wanted(ww, wh, latest, interval);
+        let crop = w["crop"].as_str().unwrap();
+        let image = read_bgr(&dir.join(crop));
+        assert_eq!(
+            (image.width, image.height),
+            (area.w as usize, area.h as usize),
+            "frame {n}: the area asked for"
+        );
+        let event = tracker.feed(&image, area, ww, wh, ms, ms + 5.0);
+        let look = match &event {
+            MiningEvent::Searching(r) | MiningEvent::Locked(r, _) => read(r),
+            _ => Value::Null,
+        };
+        locks += usize::from(matches!(event, MiningEvent::Locked(..)));
+        ended += usize::from(matches!(event, MiningEvent::Ended(_)));
+        if let Some(l) = tracker.label().map(|l| l.text)
+            && labels.last() != Some(&l)
+        {
+            labels.push(l);
+        }
+        latest = ms;
+        let got = json!({
+            "frame": w["frame"],
+            "ms": d(ms),
+            "mode": if searching { "search" } else { "track" },
+            "rect": [area.x, area.y, area.w, area.h],
+            "crop": crop,
+            "look": look,
+            "mining": lock(tracker.locked()),
+            "boxAt": tracker.box_at(ms + 8.0).map(|b| quad(&b)),
+        });
+        assert!(
+            same(&format!("frame {n} "), w, &got),
+            "frame {n} differs from IRIS's"
+        );
+    }
+    eprintln!(
+        "{} frames: {locks} locks, labels {labels:?}, {ended} ended",
+        want.len()
+    );
+    assert!(
+        locks >= 2 && ended >= 1 && labels.len() >= 2,
+        "the clip no longer locks, reads, changes and ends"
     );
 }

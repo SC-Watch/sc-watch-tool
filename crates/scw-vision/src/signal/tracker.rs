@@ -12,8 +12,8 @@ use super::ink::BoxInk;
 use super::place::LabelPlace;
 use super::pose::{BoxPoseFilter, HudFov};
 use super::reader::{
-    Expected, MiningSignalReader, SignalRead, SignalState, boundary_area, search_area, to_rect,
-    track_window,
+    Expected, MiningSignalReader, SignalRead, SignalState, boundary_area, search_area,
+    to_window_rect, track_window,
 };
 use super::state::{LabelColours, MiningLabelState, MiningState};
 use super::{Bgr, MiningBoundary, MiningSettings, MiningTable, clamp};
@@ -31,8 +31,8 @@ pub struct MiningLabel {
 /// What one capture did.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MiningEvent {
-    /// Nothing locked and nothing found.
-    Searching,
+    /// Nothing locked and nothing found: the search's look.
+    Searching(SignalRead),
     /// The box found and locked on: the read, and its label if the table
     /// names it.
     Locked(SignalRead, Option<String>),
@@ -138,7 +138,7 @@ impl MiningTracker {
                 s,
             ),
         };
-        to_rect(area)
+        to_window_rect(area, width, height)
     }
 
     /// What the overlay should show now (IndexModel.MiningItem).
@@ -201,7 +201,7 @@ impl MiningTracker {
     ) -> MiningEvent {
         let read = self.reader.search(crop, region, height.max(0) as usize);
         if !read.found() {
-            return MiningEvent::Searching;
+            return MiningEvent::Searching(read);
         }
         let state = MiningState::from_lock(&read, frame_ms, &self.table);
         let label = state.label.clone();

@@ -133,10 +133,16 @@ pub fn track_window(
     PixelRect::new(left, top, width, height)
 }
 
-/// A window area as whole pixels to capture (the area's own numbers are
-/// whole already).
-pub fn to_rect(r: PixelRect) -> Rect {
-    Rect::new(r.x as i32, r.y as i32, r.w as i32, r.h as i32)
+/// RegionPlanner.ToWindowRect: an area as the capture takes it, its edges
+/// rounded and kept inside the window.
+pub fn to_window_rect(r: PixelRect, window_width: i32, window_height: i32) -> Rect {
+    let edge = |v: f64, hi: i32| (round_even(v) as i32).clamp(0, hi);
+    let (x0, y0) = (edge(r.x, window_width), edge(r.y, window_height));
+    let (x1, y1) = (
+        edge(r.x + r.w, window_width),
+        edge(r.y + r.h, window_height),
+    );
+    Rect::new(x0, y0, x1 - x0, y1 - y0)
 }
 
 const MAX_FINDERS: usize = 4;

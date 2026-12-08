@@ -17,6 +17,11 @@
 //       each line "png ox oy x y w h value x0 y0 x1 y1 x2 y2 x3 y3" (value
 //       -1 for none; corners in the window) or "reset": BoxInk.Refine in
 //       order on one BoxInk
+//   track  <sequence.txt> <out.jsonl> <cropdir> [tau]
+//       a clip (make_signal_sequence.py) through ScanWorker's search and
+//       MiningWorker as the pipeline drives them: per frame the area asked
+//       for, the crop (saved to cropdir), the search's look, and the lock
+//       the index holds after it
 //   units  <out.json>
 //       made-up sequences through BoxPoseFilter, LabelPlace, HudView,
 //       LabelColours, MiningLabelState, MiningLabelWarp: inputs and outputs
@@ -26,6 +31,7 @@ using System.Text;
 using Iris.Core.Detection;
 using Iris.Core.Mining;
 using Iris.Core.Overlay;
+using Iris.Core.Pipeline;
 using OpenCvSharp;
 
 static class Program
@@ -67,6 +73,8 @@ static class Program
                 return Boxes(args[1], args[2]);
             case "ink":
                 return Ink(args[1], args[2]);
+            case "track":
+                return Track(args[1], args[2], args[3], args.Length > 4 ? P(args[4]) : MiningSettings.Default.FinderTau);
             case "units":
                 return Units(args[1]);
             default:
@@ -160,6 +168,106 @@ static class Program
             var at = ink.Refine(crop, rect, Corners(a, 8), value < 0 ? null : value);
             sb.Append($"{{\"at\":{(at is { } p ? Pt(p) : "null")}}}\n");
         }
+        File.WriteAllText(output, sb.ToString());
+        return 0;
+    }
+
+    sealed class Sink : IUpdateSink
+    {
+        public readonly List<IndexUpdate> Got = new();
+        public void Submit(IReadOnlyList<IndexUpdate> updates) => Got.AddRange(updates);
+    }
+
+    static string State(MiningState? m) => m is null ? "null"
+        : $"{{\"lockedMs\":{D(m.LockedMs)},\"corners\":{Q(m.Corners)},\"box\":{Box(m.SignalBox)},\"digit\":{D(m.DigitHeight)},\"textColour\":{C(m.TextColour)},\"backColour\":{C(m.BackColour)},\"value\":{(m.Value is { } v ? v.ToString(CultureInfo.InvariantCulture) : "null")},\"label\":{S(m.Label)},\"cornersMs\":{D(m.CornersMs)},\"velocity\":[{D(m.VelocityX)},{D(m.VelocityY)}],\"place\":[{D(m.PlaceX)},{D(m.PlaceY)}]}}";
+
+    // ScanWorker.SearchMining and MiningWorker, with the index's part
+    // (MarkerIndex.ApplyMining) done here: no pipeline, no threads
+    static int Track(string list, string output, string cropDir, double tau)
+    {
+        var settings = MiningSettings.Default with { FinderTau = tau };
+        var table = MiningTable.Embedded;
+        using var signal = new MiningSignalReader(settings, ShippedModels.LoadMiningFinder(), new MiningBoxReader(ShippedModels.LoadMiningReader()));
+        var sink = new Sink();
+        var clock = new ManualMonotonicClock();
+        var lines = File.ReadAllLines(list).Where(l => l.Trim().Length > 0).ToArray();
+        var head = lines[0].Split(' ');
+        var (ww, wh, interval, fov) = (int.Parse(head[0]), int.Parse(head[1]), P(head[2]), P(head[3]));
+        using var worker = new MiningWorker(settings, signal, null, sink, clock) { GameFovDegrees = fov };
+        if (!ScanGeometry.TryCreate(ww, wh, NameplateDetectorSettings.Default, out var geometry))
+            throw new InvalidOperationException("geometry");
+        var env = new PipelineEnvironment(geometry, null);
+        var frame = (CapturedFrame)Activator.CreateInstance(typeof(CapturedFrame), BindingFlags.NonPublic | BindingFlags.Instance, null, [null], null)!;
+        Directory.CreateDirectory(cropDir);
+        var dir = Path.GetDirectoryName(Path.GetFullPath(list))!;
+        MiningState? mining = null;
+        var miningMs = double.NegativeInfinity;
+        var newFrameMs = double.NegativeInfinity;
+        var sb = new StringBuilder();
+        using var empty = Cv2.ImRead(Path.Combine(dir, "seq_empty.png"), ImreadModes.Color);
+        for (var n = 1; n < lines.Length; n++)
+        {
+            var a = lines[n].Split(' ');
+            var ms = P(a[1]);
+            using var image = a[0] == "-" ? empty.Clone() : Cv2.ImRead(Path.Combine(dir, a[0]), ImreadModes.Color);
+            void Apply()
+            {
+                foreach (var u in sink.Got.OfType<MiningUpdate>())
+                    if (u.FrameMs >= miningMs)
+                    {
+                        miningMs = u.FrameMs;
+                        mining = u.State;
+                    }
+            }
+
+            var snapshot = new IndexSnapshot { Epoch = 1, Mining = mining, NewFrameMs = newFrameMs, MedianFrameIntervalMs = interval, WindowWidth = ww, WindowHeight = wh };
+            sink.Got.Clear();
+            clock.NowMs = ms - 1.0;
+            worker.Prepare(snapshot, env, clock.NowMs, true);
+            var request = sink.Got.OfType<RequestUpdate>().Select(r => r.Spec).FirstOrDefault();
+            Apply();
+            string mode, look = "null";
+            Rect rect;
+            if (mining is null)
+            {
+                mode = "search";
+                rect = RegionPlanner.ToWindowRect(MiningSignalReader.BoundaryArea(ww, wh, 400, 600, 300), ww, wh);
+            }
+            else
+            {
+                mode = "track";
+                rect = RegionPlanner.ToWindowRect(request!.Region, ww, wh);
+            }
+
+            using var crop = new Mat(image, rect).Clone();
+            var cropName = $"track_{n - 1:D3}.png";
+            Cv2.ImWrite(Path.Combine(cropDir, cropName), crop);
+            clock.NowMs = ms + 5.0;
+            sink.Got.Clear();
+            if (mining is null)
+            {
+                var read = signal.Search(crop, rect, wh);
+                look = Read(read);
+                if (read.Found)
+                {
+                    mining = MiningState.FromLock(read, ms, table);
+                    miningMs = ms;
+                }
+            }
+            else
+            {
+                var request2 = request!;
+                frame.Begin(ms, ms, ww, wh);
+                frame.Add(new CaptureRequest(n, PipelineGroup.Mining, RequestKind.MiningCrop, 0, request2.Region, request2.Tag, request2.MadeFromFrameMs, request2.MadeAtMs, request2.ExpiresAtMs, false, true), rect, crop);
+                worker.Process(new IndexSnapshot { Epoch = 1, Mining = mining, NewFrameMs = ms, MedianFrameIntervalMs = interval, WindowWidth = ww, WindowHeight = wh }, frame);
+                Apply();
+            }
+
+            newFrameMs = ms;
+            var at = mining is null ? "null" : Q(Iris.Core.Pipeline.IndexModel.MiningBoxAt(mining, ms + 8.0));
+            sb.Append($"{{\"frame\":{S(a[0])},\"ms\":{D(ms)},\"mode\":\"{mode}\",\"rect\":[{rect.X},{rect.Y},{rect.Width},{rect.Height}],\"crop\":{S(cropName)},\"look\":{look},\"mining\":{State(mining)},\"boxAt\":{at}}}\n");
+        }
+
         File.WriteAllText(output, sb.ToString());
         return 0;
     }

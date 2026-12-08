@@ -830,6 +830,7 @@ make_signal_fixtures.py:
 | HudView.Box | 60 | to the bit |
 | LabelColours, MiningLabelState | 3 x 40, 4 x 60 steps | yes |
 | MiningLabelWarp's quad and drawn pixels | 12 | to the bit (SHA-1) |
+| a clip through ScanWorker's search and MiningWorker against `MiningTracker`: found, followed at 60 frames a second, its value changed, gone past the hold, found again (make_signal_sequence.py) | 40 frames: the area captured, the look, the lock | to the bit |
 
 In CI, `tests/signal_golden.rs`. MF1 takes few of the synthetic boxes at
 IRIS's own tau of 0.5 (none here); the 0.1 run is there so the read path
@@ -846,6 +847,9 @@ $B looks $F/signal/looks.txt $F/signal/out/looks_low.jsonl 0.1
 $B boxes $F/signal/boxes.txt $F/signal/out/boxes.jsonl
 $B ink $F/signal/ink.txt $F/signal/out/ink.jsonl
 $B units $F/signal/out/units.json
+python3 $F/make_signal_sequence.py CLIP 1
+$B track CLIP/sequence.txt $F/signal/out/track.jsonl $F/signal/track 0.1
+cp CLIP/sequence.txt $F/signal/track/
 ```
 
 ## One process (phase 3)
