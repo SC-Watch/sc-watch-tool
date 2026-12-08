@@ -1,12 +1,14 @@
-//! The mining overlay: IRIS's label (OverlayPainter.MiningLayout) drawn in
-//! Rust - the same pixels on every system - and shown in a click-through,
-//! always-on-top window over the game ([`OverlayWindow`]).
+//! The mining overlay: IRIS 2.3's label (OverlayPainter.MiningSprite)
+//! drawn in Rust - the same pixels on every system - and shown in a
+//! click-through, always-on-top window over the game ([`OverlayWindow`]).
 //!
-//! The label sits centred under the scanner's signal: the rock and how
-//! many, in the HUD's own text colour on a half-transparent rounded box of
-//! the background's colour, its letters sized from the signal's digits.
-//! The font is one the system has (Segoe UI Bold on Windows, the desktop's
-//! bold sans on Linux): nothing is downloaded or bundled.
+//! The label is the rock and how many, in the HUD's own text colour on a
+//! half-transparent rounded box of the background's colour, its letters
+//! sized from the signal's digits. It is drawn flat ([`Painter::sprite`]);
+//! the caller warps it under the signal box as the HUD tilts it and gives
+//! the window the result ([`Drawn`]). The font is one the system has
+//! (Segoe UI Bold on Windows, the desktop's bold sans on Linux): nothing is
+//! downloaded or bundled.
 
 use std::path::PathBuf;
 
@@ -21,20 +23,32 @@ mod windows;
 #[cfg(windows)]
 pub use windows::OverlayWindow;
 
-/// What to draw, in the captured monitor's pixels.
+/// What the label says, and how (IRIS's `MiningLabelItem`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Label {
     pub text: String,
-    /// The signal (icon and digits): x, y, width, height.
-    pub signal: [f64; 4],
+    /// The signal's digit height on the screen, in pixels.
     pub digit_height: f64,
     /// Blue, green, red.
     pub text_bgr: [u8; 3],
     pub back_bgr: [u8; 3],
 }
 
-/// A drawn label: where on the monitor, and its pixels - blue, green, red,
-/// alpha, premultiplied, row by row.
+/// The label drawn flat (IRIS's `MiningLabelSprite`): its pixels - blue,
+/// green, red, alpha, premultiplied, row by row - and the letters' cap
+/// height in them, for the warp that puts it under the signal.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sprite {
+    pub width: usize,
+    pub height: usize,
+    pub bgra: Vec<u8>,
+    pub digit_px: f64,
+    /// The share of the signal's digit height its letters were drawn at.
+    pub zoom: f64,
+}
+
+/// What the window shows: where on the monitor, and its pixels - blue,
+/// green, red, alpha, premultiplied, row by row.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawn {
     pub x: i32,
@@ -46,7 +60,6 @@ pub struct Drawn {
 
 /// IRIS's layout numbers (MiningSettings, OverlayPainter).
 const CAP_HEIGHT_EM: f64 = 0.7;
-const GAP_LINES: f64 = 0.6;
 const PAD_X_LINES: f64 = 0.5;
 const PAD_Y_LINES: f64 = 0.25;
 const BACK_ALPHA: f64 = 128.0 / 255.0;
@@ -130,13 +143,15 @@ impl Painter {
         })
     }
 
-    /// The label laid out as IRIS lays it out (`MiningLayout`), `scale`
-    /// times the signal's digit height; None for an empty text.
-    pub fn draw(&self, label: &Label, scale: f64) -> Option<Drawn> {
-        if label.text.trim().is_empty() {
+    /// The label drawn flat as IRIS draws it (`MiningSprite`): letters
+    /// `zoom` times the signal's digit height (at least 6 pixels), padded
+    /// half a letter height across and a quarter down, on a rounded box.
+    /// None for an empty text or one too big to draw.
+    pub fn sprite(&self, label: &Label, zoom: f64) -> Option<Sprite> {
+        if label.text.trim().is_empty() || !(label.digit_height * zoom).is_finite() {
             return None;
         }
-        let h = (label.digit_height * scale).max(6.0);
+        let h = (label.digit_height * zoom).max(6.0);
         let px = PxScale::from((h / CAP_HEIGHT_EM) as f32);
         let font = self.font.as_scaled(px);
         // the text's width with its trailing spaces, and its line height
@@ -158,15 +173,12 @@ impl Painter {
             .collect();
         let line = font.ascent() - font.descent() + font.line_gap();
         let (pad_x, pad_y) = (PAD_X_LINES * h, PAD_Y_LINES * h);
-        let (bw, bh) = (width as f64 + 2.0 * pad_x, line as f64 + 2.0 * pad_y);
-        let [sx, sy, sw, shh] = label.signal;
-        let centre = sx + sw / 2.0;
-        let top = sy + shh + GAP_LINES * h;
-        let (x, y) = (
-            (centre - bw / 2.0).round_ties_even() as i32,
-            top.round_ties_even() as i32,
-        );
-        let (w, hh) = (bw.ceil().max(1.0) as usize, bh.ceil().max(1.0) as usize);
+        let w = (width as f64 + 2.0 * pad_x).ceil();
+        let hh = (line as f64 + 2.0 * pad_y).ceil();
+        if !(w > 0.0 && hh > 0.0 && w <= 4096.0 && hh <= 1024.0) {
+            return None;
+        }
+        let (w, hh) = (w as usize, hh as usize);
         let mut bgra = vec![0u8; w * hh * 4];
         // the box: rounded, its colour at half alpha, edges antialiased
         let radius = (hh as f64 * 0.25)
@@ -196,9 +208,9 @@ impl Painter {
         }
         // the text over it, in the HUD's colour
         let text = label.text_bgr.map(|c| c as f32);
-        let (ox, base) = ((x as f64 + pad_x) as f32, (pad_y as f32) + font.ascent());
+        let (ox, base) = (pad_x as f32, pad_y as f32 + font.ascent());
         for (id, at) in glyphs {
-            let glyph = id.with_scale_and_position(px, point(ox - x as f32 + at, base));
+            let glyph = id.with_scale_and_position(px, point(ox + at, base));
             let Some(outline) = self.font.outline_glyph(glyph) else {
                 continue;
             };
@@ -218,14 +230,35 @@ impl Painter {
                 bgra[i + 3] = (255.0 * c + da * (1.0 - c)).round() as u8;
             });
         }
-        Some(Drawn {
-            x,
-            y,
+        Some(Sprite {
             width: w,
             height: hh,
             bgra,
+            digit_px: h,
+            zoom,
         })
     }
+}
+
+/// The commands a window thread was sent, a newer picture replacing one
+/// not yet shown: at the game's frame rate the window may fall behind, and
+/// only the newest picture matters.
+#[cfg(any(windows, target_os = "linux"))]
+pub(crate) fn newest<C>(
+    first: C,
+    rx: &std::sync::mpsc::Receiver<C>,
+    is_picture: impl Fn(&C) -> bool,
+) -> Vec<C> {
+    let mut all = vec![first];
+    while let Ok(c) = rx.try_recv() {
+        all.push(c);
+    }
+    let last = all.iter().rposition(&is_picture);
+    all.into_iter()
+        .enumerate()
+        .filter(|(i, c)| !is_picture(c) || Some(*i) == last)
+        .map(|(_, c)| c)
+        .collect()
 }
 
 /// How much of the pixel at (x, y) a w x h box with corners of radius r
@@ -258,6 +291,10 @@ impl OverlayWindow {
 
     pub fn kind(&self) -> &'static str {
         "none"
+    }
+
+    pub fn left_out_of_capture(&self) -> bool {
+        false
     }
 }
 

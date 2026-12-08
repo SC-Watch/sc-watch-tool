@@ -346,9 +346,10 @@ impl Session {
         }
     }
 
-    /// The mining overlay's turn: its key, then - when a read is due - the
-    /// band it wants, read. `frame` is a whole frame the session already
-    /// has (the always-on loop's); without one, only the band is captured.
+    /// The mining overlay's turn: its key, then - when a grab is due - the
+    /// part of the screen it wants, read. `frame` is a whole frame the
+    /// session already has (the always-on loop's); without one, only the
+    /// part is captured.
     fn mining_tick(&mut self, frame: Option<&Image<u8>>) {
         let Some(mut m) = self.mining.take() else {
             return;
@@ -366,8 +367,13 @@ impl Session {
             );
         }
         let now = self.p.clock.monotonic();
+        if let Some(msg) = m.poll_fov(now) {
+            self.con().say(&format!("  {msg}"));
+            self.p
+                .log
+                .event("mining", &[("event", json!("fov")), ("text", json!(msg))]);
+        }
         if m.due(now) {
-            m.schedule(now);
             if let Some(msg) = m.reload_table(now) {
                 self.con().say(&format!("  {msg}"));
                 self.p
@@ -377,7 +383,7 @@ impl Session {
             let got = match frame {
                 Some(f) => {
                     let (w, h) = (f.width as i32, f.height as i32);
-                    let r = m.wanted(w, h);
+                    let r = m.wanted(w, h, now * 1000.0);
                     scw_capture::crop(f, r.x as usize, r.y as usize, r.w as usize, r.h as usize)
                         .map(|c| (c, r, w, h))
                 }
@@ -388,14 +394,14 @@ impl Session {
                     match size {
                         Some((w, h)) => {
                             m.size = Some((w, h));
-                            let r = m.wanted(w, h);
+                            let r = m.wanted(w, h, now * 1000.0);
                             self.p.frames.grab_region(r).map(|c| (c, r, w, h))
                         }
                         // the size from one whole frame
                         None => self.grab().and_then(|f| {
                             let (w, h) = (f.width as i32, f.height as i32);
                             m.size = Some((w, h));
-                            let r = m.wanted(w, h);
+                            let r = m.wanted(w, h, now * 1000.0);
                             scw_capture::crop(
                                 &f,
                                 r.x as usize,
@@ -408,9 +414,14 @@ impl Session {
                     }
                 }
             };
-            if let Some((crop, region, w, h)) = got {
-                let (event, label) = m.feed(&crop, region, w, h, now * 1000.0);
-                self.mining_report(&event, label);
+            match got {
+                Some((mut crop, region, w, h)) => {
+                    m.schedule(now);
+                    let (event, label) = m.feed(&mut crop, region, w, h, now * 1000.0);
+                    self.mining_report(&event, label);
+                }
+                // Nothing new on the screen yet.
+                None => m.retry(now),
             }
         }
         self.mining = Some(m);
@@ -420,10 +431,10 @@ impl Session {
     /// label text.
     fn mining_report(
         &mut self,
-        event: &scw_vision::mining::tracker::MiningEvent,
+        event: &scw_vision::signal::tracker::MiningEvent,
         label: Option<Option<String>>,
     ) {
-        use scw_vision::mining::tracker::MiningEvent;
+        use scw_vision::signal::tracker::MiningEvent;
         match event {
             MiningEvent::Locked(read, _) => self.p.log.event(
                 "mining",
@@ -433,7 +444,7 @@ impl Session {
                     ("value", json!(read.value)),
                 ],
             ),
-            MiningEvent::Ended { .. } => self.p.log.event("mining", &[("event", json!("ended"))]),
+            MiningEvent::Ended(_) => self.p.log.event("mining", &[("event", json!("ended"))]),
             _ => {}
         }
         if let Some(text) = label {
@@ -1191,7 +1202,12 @@ impl Session {
                     return Ok(self.restart());
                 }
                 self.mining_tick(None);
-                self.p.clock.sleep(0.03);
+                // A locked signal is followed at its own rate, faster than
+                // the idle loop's.
+                let wait = self.mining.as_ref().filter(|m| m.active).map_or(0.03, |m| {
+                    (m.next_at() - self.p.clock.monotonic()).clamp(0.001, 0.03)
+                });
+                self.p.clock.sleep(wait);
                 continue;
             }
             let mode = self.pending.remove(0);

@@ -29,3 +29,11 @@ scw-store = { path = "../scw-store" }
 scw-vision = { path = "../scw-vision" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 terminal_size = "0.4.1"
+
+# The running game's folder, for the mining overlay's field of view.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Threading",
+] }

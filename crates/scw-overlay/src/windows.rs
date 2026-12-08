@@ -5,7 +5,7 @@
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -76,6 +76,12 @@ impl OverlayWindow {
     pub fn kind(&self) -> &'static str {
         "Windows"
     }
+
+    /// Whether the screen capture leaves the window out (it does here:
+    /// WDA_EXCLUDEFROMCAPTURE).
+    pub fn left_out_of_capture(&self) -> bool {
+        true
+    }
 }
 
 impl Drop for OverlayWindow {
@@ -103,39 +109,53 @@ fn run(rx: Receiver<Command>, ready: Sender<Result<(), String>>, left: i32, top:
         }
     };
     let mut shown = false;
-    loop {
-        match rx.recv_timeout(Duration::from_millis(50)) {
-            Ok(Command::Show(d)) => {
-                unsafe { update(hwnd, &d, left, top) };
-                if !shown {
-                    unsafe {
-                        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+    let mut on_top_at: Option<Instant> = None;
+    'run: loop {
+        let commands = match rx.recv_timeout(Duration::from_millis(50)) {
+            Ok(first) => crate::newest(first, &rx, |c| {
+                matches!(c, Command::Show(_) | Command::Hide)
+            }),
+            Err(RecvTimeoutError::Disconnected) => break,
+            Err(RecvTimeoutError::Timeout) => Vec::new(),
+        };
+        for command in commands {
+            match command {
+                Command::Show(d) => {
+                    unsafe { update(hwnd, &d, left, top) };
+                    if !shown {
+                        unsafe {
+                            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                        }
+                        shown = true;
+                        on_top_at = None;
                     }
-                    shown = true;
-                }
-                // the game may have put itself on top meanwhile
-                unsafe {
-                    let _ = SetWindowPos(
-                        hwnd,
-                        Some(HWND_TOPMOST),
-                        0,
-                        0,
-                        0,
-                        0,
-                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                    );
-                }
-            }
-            Ok(Command::Hide) => {
-                if shown {
-                    unsafe {
-                        let _ = ShowWindow(hwnd, SW_HIDE);
+                    // the game may have put itself on top meanwhile: kept on
+                    // top once a second while the label moves with the box
+                    if on_top_at.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)) {
+                        unsafe {
+                            let _ = SetWindowPos(
+                                hwnd,
+                                Some(HWND_TOPMOST),
+                                0,
+                                0,
+                                0,
+                                0,
+                                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                            );
+                        }
+                        on_top_at = Some(Instant::now());
                     }
-                    shown = false;
                 }
+                Command::Hide => {
+                    if shown {
+                        unsafe {
+                            let _ = ShowWindow(hwnd, SW_HIDE);
+                        }
+                        shown = false;
+                    }
+                }
+                Command::Quit => break 'run,
             }
-            Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => break,
-            Err(RecvTimeoutError::Timeout) => {}
         }
         pump();
     }
