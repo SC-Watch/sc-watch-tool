@@ -567,17 +567,19 @@ audit, and a short read that happens to be someone else's handle attaches
 the wrong person to the sighting.
 
 `recent::RecentNames` (crates/scw-watch/src/recent.rs) remembers the names
-bursts confirmed - two votes or more - with when and at what range. A
+bursts confirmed - two votes or more - and when. A
 burst's name that is the start of one of them becomes that name when:
 
 - it is four letters or more (`MIN_PREFIX`, as the vote's own prefix
   merge);
 - the name was confirmed within `complete_short_reads` seconds (default
   300; 0 is off, as watch.py);
-- the range now is one the contact could have flown to since: within the
-  vote's range tolerance plus 1.5 km a second;
 - only one remembered name fits. "STAR" with STARWEAVER_9 and STARWOOD
   both remembered stays as read.
+
+The range is not asked: a quantum jump moves a contact thousands of km
+between two pings, so a range that could not have been flown proves
+nothing.
 
 The readings that fit the whole name count as its votes; contacts of the
 burst that become the same name are merged. A completed name is
@@ -592,12 +594,11 @@ The setting (Name reads in the settings page) is taken live, with no
 restart.
 
 On two of the user's sessions (2026-12-05 and 2026-12-11, about 1,100
-burst results between them), it completes 40 short reads - 27 and 13 -
-each to a name confirmed 1 to 204 seconds before at a range in reach; none
-of the 40 reads as a different player. Two more were held back by range (the name
-had been confirmed hundreds of km away); eight stay short because their
-whole name had not yet been confirmed. A short read with no whole name
-before it is left as it is: nothing can tell it is short.
+burst results between them), it completes 42 short reads - 29 and 13 -
+each to a name confirmed 1 to 204 seconds before; none of the 42 reads as
+a different player. Eight stay short because their whole name had not yet
+been confirmed: a short read with no whole name before it is left as it
+is, as nothing can tell it is short.
 
 ## The mining overlay (phase 2a) - the plan
 

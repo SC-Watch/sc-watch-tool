@@ -6,15 +6,12 @@
 //! STARWEAVER_9), at every range, one letter short or a dozen. A burst
 //! votes them down when it also reads the whole name, but a burst whose
 //! short read wins would announce, record, audit and look up a handle
-//! nobody has - or worse, somebody else's. Here a burst's name that is the start of a name
-//! a burst confirmed (two votes or more) in the last few minutes, at a
-//! range it could have flown to since, becomes that name.
+//! nobody has - or worse, somebody else's. Here a burst's name that is
+//! the start of a name a burst confirmed (two votes or more) in the last
+//! few minutes becomes that name. The range is not asked: a quantum jump
+//! moves a contact thousands of km between two pings.
 
-use scw_vision::names::vote::{MIN_PREFIX, Resolved, range_tolerance};
-
-/// How fast a contact's range may change between two bursts, km/s: a ship
-/// on afterburner, and some slack for the range's own reading.
-const MAX_CLOSING_KM_S: f64 = 1.5;
+use scw_vision::names::vote::{MIN_PREFIX, Resolved};
 
 /// A name a burst confirmed.
 #[derive(Clone, Debug, PartialEq)]
@@ -23,6 +20,7 @@ pub struct Recent {
     upper: String,
     /// When it was last confirmed or completed to (session seconds).
     pub at: f64,
+    /// Its range then, for the log.
     pub range_km: f64,
 }
 
@@ -51,10 +49,10 @@ impl RecentNames {
         }
     }
 
-    /// The name `name` is the start of, read at `range_km` at `now`: the
-    /// one confirmed name it begins, within the window and in reach of its
-    /// range. None when it begins none, or more than one.
-    pub fn lookup(&self, name: &str, range_km: f64, now: f64) -> Option<&Recent> {
+    /// The name `name` is the start of, read at `now`: the one name
+    /// confirmed within the window that it begins. None when it begins
+    /// none, or more than one.
+    pub fn lookup(&self, name: &str, now: f64) -> Option<&Recent> {
         if self.window <= 0.0 || name.chars().count() < MIN_PREFIX {
             return None;
         }
@@ -69,11 +67,6 @@ impl RecentNames {
             {
                 continue;
             }
-            let reach = range_tolerance(range_km.max(r.range_km)) + MAX_CLOSING_KM_S * dt.max(0.0);
-            let near = (range_km - r.range_km).abs() <= reach;
-            if !near {
-                continue;
-            }
             if found.is_some_and(|f| f.upper != r.upper) {
                 return None;
             }
@@ -86,7 +79,7 @@ impl RecentNames {
     /// name confirmed lately: the readings that fit the whole name (it, and
     /// its starts) count as its votes, the rest stay variants.
     pub fn complete(&self, r: &Resolved, now: f64) -> Option<(Resolved, Completed)> {
-        let full = self.lookup(&r.name, r.range_km, now)?;
+        let full = self.lookup(&r.name, now)?;
         let fits = |n: &str| full.upper.starts_with(&n.to_uppercase());
         let mut votes = r.votes;
         let mut variants = Vec::new();
@@ -246,13 +239,17 @@ mod tests {
     }
 
     #[test]
-    fn the_range_must_be_one_it_could_have_flown_to() {
+    fn the_range_does_not_matter() {
+        // A quantum jump: 850 km away, then 40 km ten seconds on.
         let mut m = RecentNames::new(300.0);
         m.remember(&res("QUILLBACK57", 2, 2, 851.6, &[]), false, 0.0);
-        assert!(m.complete(&res("QUILL", 1, 1, 39.5, &[]), 10.0).is_none());
-        assert!(m.complete(&res("QUILL", 1, 1, 840.0, &[]), 10.0).is_some());
-        // ...and further the longer since: 1.5 km a second.
-        assert!(m.complete(&res("QUILL", 1, 1, 700.0, &[]), 100.0).is_some());
+        let (r, how) = m.complete(&res("QUILL", 1, 1, 39.5, &[]), 10.0).unwrap();
+        assert_eq!(
+            r,
+            res("QUILLBACK57", 1, 1, 39.5, &[]),
+            "at the range read now"
+        );
+        assert_eq!(how.seen_range_km, 851.6);
     }
 
     #[test]
@@ -273,10 +270,7 @@ mod tests {
         m.remember(&res("OKAPINDA", 2, 2, 1.0, &[]), false, 5.0);
         assert_eq!(m.names.len(), 1);
         assert_eq!(m.names[0].name, "OKAPINDA");
-        assert!(
-            RecentNames::new(0.0).lookup("OKAPI", 1.0, 0.0).is_none(),
-            "off"
-        );
+        assert!(RecentNames::new(0.0).lookup("OKAPI", 0.0).is_none(), "off");
     }
 
     #[test]
