@@ -31,6 +31,7 @@ use scw_vision::{Image, Rect};
 
 use crate::audit::{crops_from, save_audit_images, write_png};
 use crate::enricher::Pending;
+use crate::recent::{Completed, RecentNames};
 use crate::sightings::SightingsLog;
 use crate::sinks::{AlertSink, AudioHealth, Console, EventLog, Spoken};
 use crate::tracker::{Announcer, Tracker};
@@ -251,6 +252,9 @@ pub struct SessionOptions {
     pub housekeeping_every_min: f64,
     /// The chat window as x, y, w, h fractions; None works it out.
     pub chat_region: Option<[f64; 4]>,
+    /// A burst's name that is the start of one confirmed this many seconds
+    /// ago or less becomes that name (this port only; 0: off, as watch.py).
+    pub complete_short_reads: f64,
 }
 
 /// One housekeeping sweep, as a line; given the session's database and the
@@ -290,6 +294,22 @@ struct BurstState {
     evidence: Vec<(String, usize, Rect, Rect)>,
     /// Contacts already mentioned this burst.
     mentioned: HashSet<String>,
+    /// Short reads completed to a name seen lately, at the final tally.
+    completed: Vec<Completed>,
+}
+
+impl BurstState {
+    /// The reading behind a contact's name: one of the name itself, else
+    /// one of a short read completed to it.
+    fn evidence_for(&self, name: &str) -> Option<&(String, usize, Rect, Rect)> {
+        self.evidence.iter().find(|e| e.0 == name).or_else(|| {
+            self.evidence.iter().find(|e| {
+                self.completed
+                    .iter()
+                    .any(|c| c.name == name && c.read == e.0)
+            })
+        })
+    }
 }
 
 const RULE: &str = "==============================================================";
@@ -319,6 +339,8 @@ pub struct Session {
     pub live: Option<std::sync::mpsc::Receiver<SessionOptions>>,
     /// The mining overlay, when its setting is on.
     pub mining: Option<crate::mining::MiningRun>,
+    /// Names bursts confirmed lately, to complete short reads with.
+    pub recent: RecentNames,
 }
 
 fn pad(s: &str, width: usize) -> String {
@@ -331,6 +353,7 @@ impl Session {
         Session {
             tracker: Tracker::new(opts.radius, opts.expire),
             announcer: Announcer::new(opts.cooldown),
+            recent: RecentNames::new(opts.complete_short_reads),
             opts,
             p,
             pending: Vec::new(),
@@ -344,6 +367,13 @@ impl Session {
             live: None,
             mining: None,
         }
+    }
+
+    /// The burst's contacts so far, short reads of names seen lately
+    /// completed.
+    fn resolved(&self, b: &BurstState) -> (Vec<Resolved>, Vec<Completed>) {
+        self.recent
+            .complete_all(resolve(&b.tally.accumulated, self.opts.min_votes), b.now)
     }
 
     /// The mining overlay's turn: its key, then - when a grab is due - the
@@ -491,6 +521,8 @@ impl Session {
             self.opts.audit_frame_quality = o.audit_frame_quality;
             self.opts.debug = o.debug;
             self.opts.housekeeping_enabled = o.housekeeping_enabled;
+            self.opts.complete_short_reads = o.complete_short_reads;
+            self.recent.window = o.complete_short_reads.max(0.0);
         }
     }
 
@@ -536,7 +568,7 @@ impl Session {
         if seen >= 2 {
             return;
         }
-        let Some((_, fi, nb, rb)) = b.evidence.iter().find(|e| e.0 == r.name) else {
+        let Some((_, fi, nb, rb)) = b.evidence_for(&r.name) else {
             return;
         };
         let Some(db) = self.p.db.as_ref() else {
@@ -725,6 +757,7 @@ impl Session {
             tally: Burst::default(),
             evidence: Vec::new(),
             mentioned: HashSet::new(),
+            completed: Vec::new(),
         };
         let captured = self.capture(first, poll)?;
         let n = captured.len();
@@ -788,7 +821,19 @@ impl Session {
         }
 
         // Settled once at the end, on the burst's final vote counts.
-        let final_ = resolve(&b.tally.accumulated, self.opts.min_votes);
+        let (final_, completed) = self.resolved(&b);
+        for c in &completed {
+            self.p.log.event(
+                "completed",
+                &[
+                    ("read", json!(c.read)),
+                    ("name", json!(c.name)),
+                    ("seen_s", json!((c.seen_s * 10.0).round() / 10.0)),
+                    ("seen_range_km", json!(c.seen_range_km)),
+                ],
+            );
+        }
+        b.completed = completed;
         let result: Vec<Value> = final_
             .iter()
             .map(|r| json!([r.name, r.votes, r.total, r.range_km]))
@@ -804,6 +849,10 @@ impl Session {
             ],
         );
         self.settle(&final_, &b, &captured);
+        for r in &final_ {
+            let completed = b.completed.iter().any(|c| c.name == r.name);
+            self.recent.remember(r, completed, b.now);
+        }
         let _ = self.p.sightings.flush();
         self.burst_audio(&final_);
         self.burst_report(&final_, &b);
@@ -984,7 +1033,8 @@ impl Session {
     /// Announces what the burst knows so far; anything already said stays
     /// quiet.
     fn announce_so_far(&mut self, b: &mut BurstState) {
-        for r in resolve(&b.tally.accumulated, self.opts.min_votes) {
+        let (so_far, _) = self.resolved(b);
+        for r in so_far {
             if self.ignored(&r.name).is_some() {
                 continue;
             }
@@ -1058,17 +1108,13 @@ impl Session {
             if (r.votes as i64).max(seen) >= self.opts.rsi_min_votes as i64 {
                 // The crops travel with the handle: a "no such account"
                 // answer raises an audit long after this frame is gone.
-                let pending = b
-                    .evidence
-                    .iter()
-                    .find(|e| e.0 == r.name)
-                    .map(|(_, fi, nb, rb)| Pending {
-                        crops: crops_from(&captured[*fi], Some(*nb), Some(*rb)),
-                        range_km: Some(r.range_km),
-                        votes: r.votes,
-                        total: r.total,
-                        variants: r.variants.clone(),
-                    });
+                let pending = b.evidence_for(&r.name).map(|(_, fi, nb, rb)| Pending {
+                    crops: crops_from(&captured[*fi], Some(*nb), Some(*rb)),
+                    range_km: Some(r.range_km),
+                    votes: r.votes,
+                    total: r.total,
+                    variants: r.variants.clone(),
+                });
                 self.p.lookups.submit(&r.name, pending);
             }
         }
@@ -1115,7 +1161,21 @@ impl Session {
             let tally: Vec<String> = final_
                 .iter()
                 .filter(|r| b.mentioned.contains(&r.name))
-                .map(|r| format!("{} {}/{}", r.name, r.votes, r.total))
+                .map(|r| {
+                    // a short read completed to a name seen lately
+                    let read: Vec<&str> = b
+                        .completed
+                        .iter()
+                        .filter(|c| c.name == r.name)
+                        .map(|c| c.read.as_str())
+                        .collect();
+                    let note = if read.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" (read {})", read.join(", "))
+                    };
+                    format!("{} {}/{}{note}", r.name, r.votes, r.total)
+                })
                 .collect();
             if !tally.is_empty() {
                 self.con()

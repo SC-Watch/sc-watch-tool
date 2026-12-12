@@ -530,6 +530,8 @@ fn options(a: &Value, cfg: &Value) -> SessionOptions {
         housekeeping_enabled: cfg["housekeeping_enabled"].as_bool().unwrap(),
         housekeeping_every_min: cfg["housekeeping_every_min"].as_f64().unwrap(),
         chat_region: None,
+        // watch.py has no completion of short reads
+        complete_short_reads: 0.0,
     }
 }
 
@@ -817,6 +819,7 @@ fn auto_chat_session(
         housekeeping_enabled: false,
         housekeeping_every_min: 30.0,
         chat_region: None,
+        complete_short_reads: 0.0,
     };
     let c2 = clock.clone();
     let parts = Parts {
@@ -938,6 +941,167 @@ fn the_auto_loop_listens_for_the_chat_key_while_it_waits() {
         r.key_polls
     );
     assert_eq!(r.chats, vec![json!([12, null])], "{:?}", r.chats);
+    drop(r);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A key-triggered replay of two bursts of two frames: frames 1 and 2 read
+/// a whole name, frame 3 the start of it and frame 4 nothing; short reads
+/// completed from names seen in the last `window` seconds.
+fn short_read_session(root: &Path, rec: &R, window: f64) -> Session {
+    let _ = std::fs::remove_dir_all(root);
+    std::fs::create_dir_all(root).unwrap();
+    let clock = Arc::new(FakeClock(Mutex::new((1_790_000_000.0, 1000.0))));
+    let opts = SessionOptions {
+        key_mode: true,
+        replay: true,
+        burst: 2,
+        burst_spacing: 0.05,
+        ping_delay: 0.0,
+        queue_max: 2,
+        min_votes: 1,
+        rsi_min_votes: 1,
+        verbose: false,
+        debug: false,
+        audit: false,
+        dual_on_read: false,
+        focus_always: false,
+        hz: 5.0,
+        auto_read_delay: 0.0,
+        seconds: 0.0,
+        radius: 40.0,
+        expire: 5.0,
+        cooldown: 300.0,
+        audit_keep_frame: true,
+        audit_frame_quality: 90,
+        housekeeping_enabled: false,
+        housekeeping_every_min: 30.0,
+        chat_region: None,
+        complete_short_reads: window,
+    };
+    let plate = |name: &str, km: f64| {
+        json!({"name": name, "kind": "player", "km": km,
+               "nb": [4, 4, 30, 6], "rb": [4, 12, 16, 6]})
+    };
+    let c2 = clock.clone();
+    let parts = Parts {
+        frames: Box::new(Src {
+            looping: false,
+            ids: vec![1, 2, 3, 4],
+            i: 0,
+            done: false,
+            rec: rec.clone(),
+            restart_at: None,
+            flag: root.join("restart.flag"),
+            size: (64, 40),
+        }),
+        detector: Box::new(Script {
+            contacts: json!({
+                "1": [plate("STARWEAVER_9", 2.0)],
+                "2": [plate("STARWEAVER_9", 2.0)],
+                "3": [plate("STARWE", 2.1)],
+            }),
+            scan: json!({}),
+            rec: rec.clone(),
+        }),
+        chat: None,
+        keys: Box::new(ScriptKeys {
+            modes: vec![Mode::Full],
+            specs: vec!["f".into()],
+            tokens: vec![1],
+            press: json!({"f": [0, 2]}),
+            fired: HashSet::new(),
+            stop_at: Some(4),
+            linger: 0,
+            label: "f".into(),
+            rec: rec.clone(),
+        }),
+        console: Arc::new(Con(rec.clone())),
+        alerts: None,
+        log: Arc::new(Log(rec.clone())),
+        db: None,
+        lookups: Box::new(Queue {
+            rec: rec.clone(),
+            queued: None,
+            every: 0.5,
+            t0: Mutex::new(None),
+            clock: clock.clone(),
+        }),
+        sightings: SightingsLog::open(&root.join("sightings.csv")).unwrap(),
+        clock: clock.clone(),
+        local_now: Box::new(move || utc(c2.time())),
+        data_root: root.to_path_buf(),
+        restart: Box::new(FlagFile {
+            path: root.join("restart.flag"),
+            relaunch: Box::new(|| "no relaunch here".into()),
+        }),
+        housekeeper: Box::new(|_, _| String::new()),
+        stop: Arc::new(AtomicBool::new(false)),
+    };
+    Session::new(opts, parts)
+}
+
+/// This port only: a burst whose name is the start of one a burst just
+/// confirmed is that name - announced, written, logged and looked up as
+/// it, with the short read's crops - and with the setting at 0 it is left
+/// as read, as watch.py leaves it.
+#[test]
+fn a_short_read_of_a_name_just_confirmed_is_completed() {
+    let bursts = |r: &Rec| -> Vec<Value> {
+        r.events
+            .iter()
+            .filter(|e| e[0] == "burst")
+            .map(|e| e[1]["result"].clone())
+            .collect()
+    };
+    let root = std::env::temp_dir().join(format!("scw-watch-short-{}", std::process::id()));
+    let rec: R = Arc::new(Mutex::new(Rec::default()));
+    let mut session = short_read_session(&root, &rec, 300.0);
+    session.run();
+    drop(session);
+    let r = rec.lock().unwrap();
+    assert_eq!(
+        bursts(&r),
+        vec![
+            json!([["STARWEAVER_9", 2, 2, 2.0]]),
+            json!([["STARWEAVER_9", 1, 1, 2.1]])
+        ],
+        "{:?}",
+        r.events
+    );
+    let completed: Vec<&Value> = r.events.iter().filter(|e| e[0] == "completed").collect();
+    assert_eq!(completed.len(), 1);
+    assert_eq!(completed[0][1]["read"], "STARWE");
+    assert_eq!(completed[0][1]["name"], "STARWEAVER_9");
+    assert!(
+        r.said
+            .contains(&"          final: STARWEAVER_9 1/1 (read STARWE)".to_string()),
+        "{:?}",
+        r.said
+    );
+    let handles: Vec<&Value> = r.submits.iter().map(|s| &s[0]).collect();
+    assert_eq!(handles, vec!["STARWEAVER_9", "STARWEAVER_9"]);
+    assert!(
+        !r.submits[1][1].is_null(),
+        "the short read's crops go with it"
+    );
+    let csv = std::fs::read_to_string(root.join("sightings.csv")).unwrap();
+    assert!(!csv.contains("STARWE,"), "{csv}");
+    drop(r);
+
+    let rec: R = Arc::new(Mutex::new(Rec::default()));
+    let mut session = short_read_session(&root, &rec, 0.0);
+    session.run();
+    drop(session);
+    let r = rec.lock().unwrap();
+    assert_eq!(
+        bursts(&r),
+        vec![
+            json!([["STARWEAVER_9", 2, 2, 2.0]]),
+            json!([["STARWE", 1, 1, 2.1]])
+        ]
+    );
+    assert!(!r.events.iter().any(|e| e[0] == "completed"));
     drop(r);
     let _ = std::fs::remove_dir_all(&root);
 }

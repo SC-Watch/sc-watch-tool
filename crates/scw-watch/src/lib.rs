@@ -16,6 +16,7 @@ pub mod gamefov;
 pub mod live;
 pub mod mining;
 pub mod program;
+pub mod recent;
 pub mod session;
 pub mod sightings;
 pub mod sinks;
