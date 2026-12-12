@@ -23,6 +23,26 @@
   ]
  },
  {
+  "key": "names",
+  "label": "Name reads",
+  "blurb": "What the watcher does with the names a burst reads, before it says them. This port only.",
+  "fields": [
+   {
+    "key": "complete_short_reads",
+    "label": "Complete short reads",
+    "type": "float",
+    "default": 300.0,
+    "help": "About one read in twenty stops early in a name - the first few letters and no more - at any range. When a burst's name is the start of a name another burst confirmed (two votes or more) this many seconds ago or less, at a range that contact could have flown to since, it is taken as that name: said, logged and looked up as the whole name, and the console shows what was read. Four letters at least, and only when one name fits. 0 turns it off, as the Python version reads.",
+    "choices": [],
+    "lo": 0.0,
+    "hi": 3600.0,
+    "unit": "s",
+    "restart": "",
+    "advanced": false
+   }
+  ]
+ },
+ {
   "key": "mining",
   "label": "Mining overlay",
   "blurb": "What a scanned rock is, drawn under the scanner's signal box. IRIS 2.3's reader. Off by default: while off, none of it runs.",

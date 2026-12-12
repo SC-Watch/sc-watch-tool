@@ -29,6 +29,7 @@ const SCHEMA_RUST_JSON: &str = include_str!("settings_schema_rust.json");
 /// The keys of the settings only this port has.
 pub const RUST_ONLY: &[&str] = &[
     "iris_reader",
+    "complete_short_reads",
     "mining",
     "mining_key",
     "mining_label_hold",
@@ -461,6 +462,8 @@ pub struct Settings {
     pub show_advanced: bool,
     // the IRIS reader's version (this port only)
     pub iris_reader: IrisReader,
+    // name reads (this port only)
+    pub complete_short_reads: f64,
     // the mining overlay (this port only)
     pub mining: Mining,
     pub mining_key: String,

@@ -516,6 +516,7 @@ pub fn session_options(args: &Args, cur: &Map<String, Value>, key_mode: bool) ->
         housekeeping_enabled: b("housekeeping_enabled", true),
         housekeeping_every_min: n("housekeeping_every_min", 30.0),
         chat_region: config::parse_chat_region(&args.chat_region).ok().flatten(),
+        complete_short_reads: n("complete_short_reads", 300.0).max(0.0),
     }
 }
 

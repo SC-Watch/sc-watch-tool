@@ -555,6 +555,50 @@ Not taken yet:
   (`PlateRead::o0`) for when it is wanted.
 - IRIS's following of plates between reads - not sc-watch's way.
 
+## Short reads completed (this port only)
+
+The readers stop early in a name now and then: about one read in twenty is
+the start of the name and nothing more (STARWE for STARWEAVER_9), at every
+range, from one letter short to a dozen. A burst votes it down when the
+burst also reads the whole name. When the short read wins a burst, the
+Python - and this port before - announces, writes, audits and looks up a
+handle nobody has. The lookup is the harm: "no such account" raises an
+audit, and a short read that happens to be someone else's handle attaches
+the wrong person to the sighting.
+
+`recent::RecentNames` (crates/scw-watch/src/recent.rs) remembers the names
+bursts confirmed - two votes or more - with when and at what range. A
+burst's name that is the start of one of them becomes that name when:
+
+- it is four letters or more (`MIN_PREFIX`, as the vote's own prefix
+  merge);
+- the name was confirmed within `complete_short_reads` seconds (default
+  300; 0 is off, as watch.py);
+- the range now is one the contact could have flown to since: within the
+  vote's range tolerance plus 1.5 km a second;
+- only one remembered name fits. "STAR" with STARWEAVER_9 and STARWOOD
+  both remembered stays as read.
+
+The readings that fit the whole name count as its votes; contacts of the
+burst that become the same name are merged. A completed name is
+remembered again, so a contact keeps being recognised while it stays
+about, and a confirmed name that begins with a remembered one replaces it
+(the shorter had won a burst). The completed name is what the burst
+announces, writes to sightings.csv and the database and looks up, with
+the short read's crops when no reading of the whole name is in the burst.
+The log has a `completed` event (read, name, seen_s, seen_range_km) and
+the console's closing tally says `final: STARWEAVER_9 1/1 (read STARWE)`.
+The setting (Name reads in the settings page) is taken live, with no
+restart.
+
+On two of the user's sessions (2026-12-05 and 2026-12-11, about 1,100
+burst results between them), it completes 40 short reads - 27 and 13 -
+each to a name confirmed 1 to 204 seconds before at a range in reach; none
+of the 40 reads as a different player. Two more were held back by range (the name
+had been confirmed hundreds of km away); eight stay short because their
+whole name had not yet been confirmed. A short read with no whole name
+before it is left as it is: nothing can tell it is short.
+
 ## The mining overlay (phase 2a) - the plan
 
 IRIS's mining reader, ported the way its name reader was: its own C# is
@@ -777,7 +821,7 @@ page (`about.hbs`) with its name reader.
 
 IRIS 2.3.0 (2026-12-07) replaced the mining reader phase 2a ported; the
 name finder and reader are unchanged (so 2.3 does nothing for names read
-short, like RIPPSH for RIPPSHOTT). Gone: the ink band, the digit cells,
+short; see "Short reads completed" above). Gone: the ink band, the digit cells,
 the stored digit shapes and the fusion of reads. In their place, two more
 networks on 2.2's 8-bit code:
 
