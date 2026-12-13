@@ -1,9 +1,10 @@
-sc-watch - Rust test build for Linux (branch rust-port, commit @COMMIT@)
-======================================================================
+sc-watch @VERSION@ for Linux (commit @COMMIT@)
+==============================================
 
 Nothing to install: this folder is the whole program. Unpack it anywhere
 in your home folder and run it from there. It works the same on Bazzite
-and other immutable systems.
+and other immutable systems. The full guide is the README on the
+project's GitHub page.
 
 WHAT IS HERE
 
@@ -87,11 +88,19 @@ THE MINING OVERLAY (off until you turn it on)
   layer: there, and wherever no window can open, the labels are written in
   the terminal instead. The table of rocks is data/mining.txt.
 
+  The label tilts with the HUD by the game's field of view, read from the
+  game's own settings file when the game is in ~/Games/star-citizen or
+  ~/.wine. Elsewhere, give the game's folder (Settings > Mining overlay >
+  Game folder, an advanced setting) or the field of view in degrees.
+  sc-watch never looks at the running game itself - it only reads the
+  screen.
+
 YOUR DATA
 
-  This build starts with empty data in data/. Your Windows data folder can
-  be copied into data/ if you want your reports here too (the files are the
-  same on both systems); close sc-watch first.
+  A new folder starts with empty data in data/. To bring your reports and
+  lists over - from an earlier sc-watch, or from Windows (the files are the
+  same on both systems) - close sc-watch and copy that data folder's
+  contents into data/ here.
 
 CHAT, AND THE OCR READER
 
@@ -103,15 +112,19 @@ CHAT, AND THE OCR READER
   nothing; with it the focus key reads the centre of the screen and the
   dual key reads both. There is no 'iris+ocr': it reads as 'iris'.
 
-THE NAME READER: IRIS 2.2
+THE NAME READER
 
-  This build reads names with IRIS 2.2.0's new reader - two small networks,
-  one that finds each name plate and its rows, one that reads a whole row.
-  It should read names over bright ground, red names and names wrapped onto
-  two or three rows that the old reader missed. The start-up lines say
-  "reading with IRIS 2.2's finder and reader (8-bit)". To compare with the
-  reader from before: Settings > IRIS reader > IRIS reader version: '2.1',
-  then restart the watcher; '2.2' goes back.
+  Names are read with IRIS 2.2.0's reader: two small networks, one that
+  finds each name plate and its rows, one that reads a whole row. The
+  start-up lines say which reader is in use. Settings > IRIS reader > IRIS
+  reader version: '2.1' goes back to the letter reader 0.3.0 used; '2.2'
+  returns (saved, the watcher restarts with it by itself).
+
+  A name read short - the first letters only, now and then at any range -
+  becomes the whole name when a read confirmed that name in the last five
+  minutes, unless the short name is somebody's own (on your lists, or an
+  account RSI confirmed). Settings > Name reads > Complete short reads; 0
+  turns it off.
 
 HDR
 
@@ -139,8 +152,8 @@ LOGS, FRAMES AND A SUPPORT BUNDLE
   (or --support-bundle --no-frames) leaves them out. Your databases and API
   key are never in it.
 
-WHAT TO SEND BACK
+IF SOMETHING IS WRONG
 
-  The lines it prints when it starts (especially the "capture" and
-  "screen" ones), whether names are read and announced, and any line
-  starting with "!".
+  Say what happened, with the lines it printed when it started (especially
+  the "capture" and "screen" ones), any line starting with "!", and a
+  support bundle if you can.
