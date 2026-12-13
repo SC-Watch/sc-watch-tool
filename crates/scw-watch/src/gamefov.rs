@@ -3,11 +3,11 @@
 //! which IRIS's HUD model needs to tilt the label as the game tilts its
 //! HUD. Without it the label is placed as at IRIS's 70 degrees.
 //!
-//! IRIS finds the file from the game's running program; so does this, on
-//! Windows (StarCitizen.exe's process) and on Linux (a Wine process running
-//! StarCitizen.exe, its Windows path read through the Wine prefix), else in
-//! the launcher's default folders. The `game_folder` setting names it
-//! outright. The file is read again when it changes.
+//! IRIS finds the file from the game's running program. This does not:
+//! sc-watch only reads the screen and never opens or inspects the game's
+//! process. The file is looked for in the folder the `game_folder` setting
+//! names, else in the launcher's default folders; the field of view can
+//! also be given in degrees. The file is read again when it changes.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -120,129 +120,6 @@ pub fn install_from(given: &Path) -> PathBuf {
     p
 }
 
-/// The running game's folder.
-pub fn running_install() -> Option<PathBuf> {
-    running_exe().map(|exe| install_from(&exe))
-}
-
-#[cfg(windows)]
-fn running_exe() -> Option<PathBuf> {
-    use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
-        TH32CS_SNAPPROCESS,
-    };
-    use windows::Win32::System::Threading::{
-        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-        QueryFullProcessImageNameW,
-    };
-    use windows::core::PWSTR;
-    unsafe {
-        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
-        let mut entry = PROCESSENTRY32W {
-            dwSize: size_of::<PROCESSENTRY32W>() as u32,
-            ..Default::default()
-        };
-        let mut found = None;
-        let mut more = Process32FirstW(snap, &mut entry).is_ok();
-        while more {
-            let len = entry
-                .szExeFile
-                .iter()
-                .position(|&c| c == 0)
-                .unwrap_or(entry.szExeFile.len());
-            let name = String::from_utf16_lossy(&entry.szExeFile[..len]);
-            if name.eq_ignore_ascii_case("StarCitizen.exe")
-                && let Ok(process) = OpenProcess(
-                    PROCESS_QUERY_LIMITED_INFORMATION,
-                    false,
-                    entry.th32ProcessID,
-                )
-            {
-                let mut buf = [0u16; 1024];
-                let mut size = buf.len() as u32;
-                let ok = QueryFullProcessImageNameW(
-                    process,
-                    PROCESS_NAME_WIN32,
-                    PWSTR(buf.as_mut_ptr()),
-                    &mut size,
-                )
-                .is_ok();
-                let _ = CloseHandle(process);
-                if ok {
-                    found = Some(PathBuf::from(String::from_utf16_lossy(
-                        &buf[..size as usize],
-                    )));
-                    break;
-                }
-            }
-            more = Process32NextW(snap, &mut entry).is_ok();
-        }
-        let _ = CloseHandle(snap);
-        found
-    }
-}
-
-/// A Wine process running StarCitizen.exe: its path, Windows' or the
-/// system's, made a path here through the process's Wine prefix.
-#[cfg(target_os = "linux")]
-fn running_exe() -> Option<PathBuf> {
-    for entry in std::fs::read_dir("/proc").ok()?.flatten() {
-        let pid = entry.file_name();
-        if !pid.to_string_lossy().bytes().all(|c| c.is_ascii_digit()) {
-            continue;
-        }
-        let Ok(cmdline) = std::fs::read(entry.path().join("cmdline")) else {
-            continue;
-        };
-        let Some(arg) = cmdline
-            .split(|&c| c == 0)
-            .map(String::from_utf8_lossy)
-            .find(|a| a.to_ascii_lowercase().ends_with("starcitizen.exe"))
-        else {
-            continue;
-        };
-        if arg.starts_with('/') {
-            return Some(PathBuf::from(arg.as_ref()));
-        }
-        let environ = std::fs::read(entry.path().join("environ")).unwrap_or_default();
-        let var = |key: &str| {
-            environ
-                .split(|&c| c == 0)
-                .map(String::from_utf8_lossy)
-                .find_map(|kv| kv.strip_prefix(&format!("{key}=")).map(str::to_string))
-        };
-        let prefix = var("WINEPREFIX")
-            .map(PathBuf::from)
-            .or_else(|| var("HOME").map(|h| PathBuf::from(h).join(".wine")))?;
-        if let Some(p) = wine_path(&prefix, &arg) {
-            return Some(p);
-        }
-    }
-    None
-}
-
-#[cfg(not(any(windows, target_os = "linux")))]
-fn running_exe() -> Option<PathBuf> {
-    None
-}
-
-/// A Windows path ("C:\Program Files\...") in a Wine prefix, through its
-/// drive links (dosdevices/c: and the rest).
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-pub fn wine_path(prefix: &Path, windows_path: &str) -> Option<PathBuf> {
-    let mut chars = windows_path.chars();
-    let drive = chars.next()?.to_ascii_lowercase();
-    if !drive.is_ascii_alphabetic() || chars.next()? != ':' {
-        return None;
-    }
-    let mut p = prefix.join("dosdevices").join(format!("{drive}:"));
-    for part in chars.as_str().split(['\\', '/']).filter(|s| !s.is_empty()) {
-        p.push(part);
-    }
-    Some(p)
-}
-
 /// The launcher's default folders: on Linux, in the Wine prefixes the
 /// community's installers make (~/Games/star-citizen) and Wine's own.
 pub fn default_installs() -> Vec<PathBuf> {
@@ -310,10 +187,7 @@ impl GameFov {
             self.looked_at = now;
             let installs: Vec<PathBuf> = match &self.folder {
                 Some(f) => vec![f.clone()],
-                None => running_install()
-                    .into_iter()
-                    .chain(default_installs())
-                    .collect(),
+                None => default_installs(),
             };
             self.path = installs.iter().find_map(|i| attributes_in(i));
             self.stamp = None;
@@ -406,20 +280,6 @@ mod tests {
             install_from(Path::new("/games/StarCitizen/LIVE")),
             PathBuf::from("/games/StarCitizen/LIVE")
         );
-        // A Wine prefix's paths: Linux only.
-        #[cfg(target_os = "linux")]
-        {
-            assert_eq!(
-                wine_path(
-                    Path::new("/home/p/.wine"),
-                    r"C:\Program Files\RSI\LIVE\Bin64\StarCitizen.exe"
-                ),
-                Some(PathBuf::from(
-                    "/home/p/.wine/dosdevices/c:/Program Files/RSI/LIVE/Bin64/StarCitizen.exe"
-                ))
-            );
-            assert_eq!(wine_path(Path::new("/p"), "StarCitizen.exe"), None);
-        }
     }
 
     #[test]

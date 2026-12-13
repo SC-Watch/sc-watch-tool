@@ -1367,7 +1367,6 @@ dependencies = [
  "scw-vision",
  "serde_json",
  "terminal_size",
- "windows",
 ]
 
 [[package]]

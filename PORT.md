@@ -924,11 +924,13 @@ stays only for its own parity tests, and its table is shared.
   a second, not on every picture.
 - **The field of view** (`gamefov.rs`): IRIS's StarCitizenDisplaySettings -
   `FOV` in `user/client/0/Profiles/default/attributes.xml`, else the newest
-  profile's, 20 to 150 degrees - found from the running StarCitizen.exe
-  (on Linux a Wine process, its path read through WINEPREFIX), else the
+  profile's, 20 to 150 degrees - in `mining_game_folder`, else the
   launcher's default folders (and on Linux ~/Games/star-citizen and
-  ~/.wine), or `mining_game_folder`; read again when it changes. Until it
-  is known, IRIS's 70. `mining_fov` set to degrees overrides it.
+  ~/.wine); read again when it changes. Until it is known, IRIS's 70.
+  `mining_fov` set to degrees overrides it. Deliberately unlike IRIS, the
+  game's folder is never found from its running process (IRIS opens
+  StarCitizen.exe's process to read its path): sc-watch only reads the
+  screen and never opens or inspects the game (user, 2026-12-13).
 - **New settings**: `mining_rate`, `mining_boundary_top`, `_bottom` and
   `_width` (IRIS's mining_boundary_*_px, fitted as AppSettingsToml does),
   `mining_fov`, `mining_game_folder`; `mining_label_size` is IRIS's label
