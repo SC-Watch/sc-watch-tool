@@ -157,10 +157,10 @@ fn same(what: &str, want: &Value, got: &Value) -> bool {
     diffs.is_empty()
 }
 
-/// The window crop a fixture line names: the png with its top left at
-/// (ox, oy) in the window, cut to the capture (x, y, w, h).
-fn crop(a: &[&str]) -> (Image<u8>, Rect) {
-    let img = read_bgr(&fixtures().join(a[0]));
+/// The window crop a list line names: the png (in `root`) with its top left
+/// at (ox, oy) in the window, cut to the capture (x, y, w, h).
+fn crop(root: &Path, a: &[&str]) -> (Image<u8>, Rect) {
+    let img = read_bgr(&root.join(a[0]));
     let (ox, oy) = (i(a[1]), i(a[2]));
     let r = Rect::new(i(a[3]), i(a[4]), i(a[5]), i(a[6]));
     let c = img.crop(
@@ -173,9 +173,22 @@ fn crop(a: &[&str]) -> (Image<u8>, Rect) {
 }
 
 fn check_looks(name: &str, tau: f64) {
+    let root = fixtures();
+    check_looks_in(
+        name,
+        &root,
+        &root.join("looks.txt"),
+        &root.join("out").join(name),
+        tau,
+    );
+}
+
+/// The looks of `list` (pictures in `root`) against IRIS's in `want` (the
+/// bench's looks mode).
+fn check_looks_in(name: &str, root: &Path, list: &Path, want: &Path, tau: f64) {
     let m = signal::models();
-    let want = jsonl(&fixtures().join("out").join(name));
-    let list = lines(&fixtures().join("looks.txt"));
+    let want = jsonl(want);
+    let list = lines(list);
     assert_eq!(want.len(), list.len());
     let settings = MiningSettings {
         finder_tau: tau,
@@ -185,7 +198,7 @@ fn check_looks(name: &str, tau: f64) {
     let (mut bad, mut reads, mut boxes) = (0, 0, 0);
     for (line, w) in list.iter().zip(&want) {
         let a: Vec<&str> = line.split_whitespace().collect();
-        let (image, region) = crop(&a);
+        let (image, region) = crop(root, &a);
         let wh = a[7].parse::<usize>().unwrap();
         let expected = (a.len() > 9).then(|| Expected {
             centre: Point2d::new(f(a[9]), f(a[10])),
@@ -239,6 +252,36 @@ fn low_tau_looks_as_iris_looks() {
     check_looks("looks_low.jsonl", 0.1);
 }
 
+/// IRIS 2.3's search on real game frames, when SCW_PARITY_DATA has them:
+/// iris23/looks.txt lists mining/frames' frames with IRIS's default
+/// tracking boundary, and iris23/looks.jsonl and looks_low.jsonl are the
+/// bench's looks mode on them at IRIS's tau and at 0.1 (PORT.md). The
+/// frames are the user's screen: they never leave the PC.
+#[test]
+fn real_frames_searched_as_iris_searches() {
+    let Some(data) = std::env::var_os("SCW_PARITY_DATA").map(PathBuf::from) else {
+        eprintln!("SCW_PARITY_DATA not set: the real frames are not checked");
+        return;
+    };
+    let (root, list) = (data.join("mining/frames"), data.join("iris23/looks.txt"));
+    if !list.is_file() || !data.join("iris23/looks.jsonl").is_file() {
+        eprintln!("no iris23/looks.txt or looks.jsonl in SCW_PARITY_DATA: skipped");
+        return;
+    }
+    let tau = MiningSettings::default().finder_tau;
+    check_looks_in(
+        "real looks",
+        &root,
+        &list,
+        &data.join("iris23/looks.jsonl"),
+        tau,
+    );
+    let low = data.join("iris23/looks_low.jsonl");
+    if low.is_file() {
+        check_looks_in("real looks at 0.1", &root, &list, &low, 0.1);
+    }
+}
+
 #[test]
 fn boxes_read_as_iris_reads_them() {
     let m = signal::models();
@@ -281,7 +324,7 @@ fn ink_as_iris_finds_it() {
             json!({"reset": true})
         } else {
             let a: Vec<&str> = line.split_whitespace().collect();
-            let (image, region) = crop(&a);
+            let (image, region) = crop(&fixtures(), &a);
             let value = i(a[7]);
             let at = ink.refine(
                 &image,

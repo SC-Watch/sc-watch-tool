@@ -12,10 +12,10 @@ it - or against OpenCV and IRIS, which it was itself checked against.
 |---|---|---|
 | 0 | Groundwork on the Windows PC: the corpus, the parity tools, IRIS's reference readings | in progress |
 | 1 | `scw-vision`: the image functions, the IRIS letter reader and nameplate finder, a replay tool | **done** - exact on every reference, end to end |
-| 1b | IRIS 2.2's reader (`scw_vision::pixel`): its finder and reader networks in 8 bits, the plate read around them | **done** - identical to IRIS 2.2's own C# on every synthetic case (below); the default `iris` reader, 2.1 a setting away; real frames next |
+| 1b | IRIS 2.2's reader (`scw_vision::pixel`): its finder and reader networks in 8 bits, the plate read around them | **done** - identical to IRIS 2.2's own C# on every synthetic case, and to IRIS 2.3.0's (the same name reader) on 135 real frames (below); the default `iris` reader, 2.1 a setting away |
 | 2 | The watcher on Windows: capture (with HDR), keys, store, RSI client, audio | **capture, keys, the JSON config files, audio, report flags, sc-watch.db, watchlist.db, the RSI client with its cache and HTTPS, sharing, housekeeping and settings done**; **the watcher done** (the `sc-watch-watcher` program, IRIS reader only: whole sessions identical to watch.py on 122 real frames); **the page's server done** (`sc-watch-ui`: every route identical to ui_server.py, and on the real data) |
 | 2a | The mining overlay (IRIS's), on the phase 1 and 2 pieces | **under way**: plan below; steps 1-5 **done**: the reading logic, the reader and the tracker identical to IRIS's own C#; the live loop, the settings and the pause key; the overlay window on Windows and on Linux (Wayland layer shell, X11); its state on the page |
-| 2b | IRIS 2.3's mining reader (`scw_vision::signal`): two networks, head tracking, the label warped under the box | **done** - identical to IRIS 2.3's own C# on every synthetic case and a whole clip (below); the watcher's mining overlay; real frames next |
+| 2b | IRIS 2.3's mining reader (`scw_vision::signal`): two networks, head tracking, the label warped under the box | **done** - identical to IRIS 2.3's own C# on every synthetic case, a whole clip, and 63 real mining frames (below); the watcher's mining overlay |
 | 3 | One process and the page | **done**: `sc-watch` runs the watcher and the page in one process - restarts and settings without files, one lookup client, the page told of every commit; identical to watch.py + ui_server.py on real frames |
 | 4 | Linux on Bazzite (KDE): portal capture, evdev, speech-dispatcher, layer-shell overlay | **under way**: keys and joysticks (evdev), speech and tones, the data folder, capture through the screen-cast portal and PipeWire (Wayland, Wine's Wayland driver) and of X11 windows, and a portable Linux build, tested on CI's Ubuntu; HDR and testing on the real PC next |
 | 5 | OCR: chat reads, and the legacy OCR reader for in-game HDR | **under way** (below): step 1 **done** - `scw-ocr`, RapidOCR's answers from the same models under rten (pure Rust); step 2 **done** - the legacy reader (`scw_ocr::legacy`), sc_detector's reads; step 3 **done** - chat reads (`scw_ocr::chat`), chat.py's; step 4 **done** - in the watcher: reader `iris` or `ocr`, the chat key with either; step 5 **done** - the detector sized per use, measured: full reads about five times faster |
@@ -515,6 +515,15 @@ cargo test --release -p scw-vision --test pixel_golden -- --nocapture
 
 (`frames` reads each listed frame with the whole screen and IRIS's scan
 area; `pixel_golden`'s last test compares the port with it.)
+
+**On real frames (2026-12-13): identical.** The bench, built with the
+.NET 10 SDK against IRIS v2.3.0's Core - whose name reader is 2.2.0's: the
+networks and reader code are unchanged, and its one colour change (no
+`Blue` plate colour) gives the same row colours, since 2.2.0's `RowColour`
+already made blue white - read the 135 frames of `iris-detect/frames.txt`
+with both scan areas: 1,362 plate reads, 601 of them names, and the port
+gives every one to the bit (no tolerance: the bench ran on the same PC).
+Changing one number in one of IRIS's answers fails the test.
 `examples/pixel_bench.rs` has the bench's modes on the Rust side, and
 `compare_pixel.py` compares the two's files.
 
@@ -880,8 +889,24 @@ make_signal_fixtures.py:
 
 In CI, `tests/signal_golden.rs`. MF1 takes few of the synthetic boxes at
 IRIS's own tau of 0.5 (none here); the 0.1 run is there so the read path
-runs at all. Real frames are the next check. To make the fixtures again
-(F = crates/scw-vision/tests/fixtures):
+runs at all.
+
+**On real frames (2026-12-13): identical.** The bench's looks mode, built
+against IRIS v2.3.0, searched the 63 frames of `mining/frames` (the
+2026-11-26 sessions) in IRIS's default tracking boundary - 300 x 200 at the
+screen's middle, 400 down, scaled from 1440 lines - listed in
+`iris23/looks.txt`: at IRIS's tau 21 boxes found and 21 read, at 0.1 46
+found and 28 read. `real_frames_searched_as_iris_searches` gives every
+look to the bit - the finder's candidates, the read, the straightened
+box's pixels (SHA-1) - and fails when one box's SHA-1 in IRIS's answers is
+changed. To make the answers again, with B as below:
+
+```
+$B looks %SCW_PARITY_DATA%\iris23\looks.txt %SCW_PARITY_DATA%\iris23\looks.jsonl
+$B looks %SCW_PARITY_DATA%\iris23\looks.txt %SCW_PARITY_DATA%\iris23\looks_low.jsonl 0.1
+```
+
+To make the fixtures again (F = crates/scw-vision/tests/fixtures):
 
 ```
 python3 $F/make_signal_frames.py FRAMES 8 3 2560 1440    # and 8 4, 8 5; 6 7 1920 1080
@@ -1432,6 +1457,7 @@ What the folder holds:
 | `iris-detect/` | `frames.txt` (one PNG frame per line; relative paths from this folder) and `out/` - IRIS's own finder output, the bench harness's `det_{whole,app}_{dump,read}.json` | `tests/iris_detect_golden.rs` |
 | `iris-detect/bandjoin/` | the same two for the bench with IRIS 2.1's BandJoin patched in and on (`IRIS_BANDJOIN=1`), on 304 frames | `tests/iris_detect_golden.rs` (`iris_reference_line_join`) |
 | `iris22/out/` | IRIS 2.2's own reads of the `iris-detect/frames.txt` frames: the iris22_bench's `frames` output, `<n>.whole.json` and `<n>.iris.json` | `tests/pixel_golden.rs` (`real_frames_read_as_iris_reads_them`) |
+| `iris23/` | `looks.txt` (the `mining/frames` frames with IRIS's tracking boundary) and IRIS 2.3's looks of them, `looks.jsonl` and `looks_low.jsonl` (tau 0.1): the iris23_bench's `looks` output | `tests/signal_golden.rs` (`real_frames_searched_as_iris_searches`) |
 | `replay/` | `*.json`: `reference.py --frames-list iris-detect/frames.txt [options]` output, one file per configuration | `crates/scw-replay/tests/replay_reference.rs` |
 
 ```
