@@ -4,11 +4,50 @@ Reads player handles off the Star Citizen flight HUD after a ping, checks them
 against a local reputation database and RSI org data, announces them by audio,
 and shows them as tiles in a local web page.
 
-Windows only.
+Windows and Linux.
 
 **[Download the latest release](../../releases/latest)**
 
 ---
+
+## New in 0.4.0
+
+**The same tool, rewritten in Rust.** One program, `sc-watch`, runs the
+watcher and its page together - no Python, nothing to install. It reads
+the same data as 0.3.0: copy your `data` folder across, as in
+[Upgrading](#upgrading). Where it does what 0.3.0 did, it was checked
+against 0.3.0 on real recorded sessions and reads them the same.
+
+**Linux.** A build for Linux sits beside the Windows one: screen capture
+through the desktop's own screen sharing on Wayland (KDE Plasma asks once
+which screen to share) or straight from X11, joysticks as they are,
+keyboard keys after a one-time setup from the page, speech through
+speech-dispatcher, and the mining overlay on KDE Plasma, Sway and Hyprland.
+See [Linux](#linux).
+
+**IRIS 2.2's name reader, by default.** Two small networks from
+[IRIS](https://github.com/Niteb1rd/IRIS) 2.2.0 - one finds each name plate
+and its rows, one reads a whole row. 0.3.0's letter reader is a setting away
+(**Settings → IRIS reader → IRIS reader version** `2.1`), and the OCR reader
+remains for Star Citizen's own HDR option (**Name reader** `ocr`).
+
+**The mining overlay** (off until you turn it on): scan a rock and a label
+under the signal says what it is - "Hephaestanite 4x" - from IRIS 2.3.0's
+mining reader, kept under the signal as your head turns. See
+[The mining overlay](#the-mining-overlay).
+
+Also:
+
+- **Short reads are completed.** About one read in twenty stops early in a
+  name. A short read now becomes the whole name when a read confirmed that
+  name in the last five minutes - unless the short name is somebody's own:
+  on your lists, or an account RSI confirmed. **Settings → Name reads**.
+- **The chat key works with the always-on trigger** too.
+- **Saving a setting the watcher reads restarts it by itself.**
+
+Gone: the `iris+ocr` reader (a saved `iris+ocr` reads as `iris`), the Python
+version's command-line tools, whose jobs the page does, and
+`--check-resolution`.
 
 ## New in 0.3.0
 
@@ -216,12 +255,12 @@ key instead - it does the same thing when you want it.
 
 ## Quick start
 
-1. Download **sc-watch-x.y.z.zip** from the releases page and unpack it
-   anywhere you can write to.
+1. Download **sc-watch-x.y.z-windows-x86_64.zip** from the releases page
+   and unpack it anywhere you can write to. (Linux: see [Linux](#linux).)
 2. In Star Citizen's graphics options, **turn chromatic aberration off**. This
    is not optional. With it on the reader gets roughly one label in ten.
-3. Run **sc-watch.bat**. Two windows open and a browser tab appears. In game,
-   ping, then press **`0`**.
+3. Run **sc-watch.exe**. A console window opens and a browser tab appears. In
+   game, ping, then press **`0`**.
 
 Contacts appear as tiles within a second or two and are read out loud.
 
@@ -235,11 +274,17 @@ Nine times out of ten it is chromatic aberration.
 It is read-only and entirely out-of-process:
 
 - It captures the desktop through **DXGI Desktop Duplication**, the same API a
-  screen recorder uses. It never reads or writes the game's memory.
-- It **draws no overlay**. Nothing is injected into the render pipeline.
+  screen recorder uses (on Linux, the desktop's screen sharing, or X11). It
+  never reads or writes the game's memory, and it **never opens or inspects
+  the game's process** at all.
+- Nothing is injected into the render pipeline. The **mining overlay**, off
+  unless you turn it on, is a separate click-through window above the game,
+  like any desktop widget.
 - It **sends no input**. Keys are read with `GetAsyncKeyState`, which polls
-  what is already held. No hook is installed and no keystroke is swallowed, so
-  the game receives everything you press exactly as you pressed it.
+  what is already held (on Linux the same question is asked of each input
+  device, opened read-only). No hook is installed and no keystroke is
+  swallowed, so the game receives everything you press exactly as you pressed
+  it.
 - Joysticks are read through the legacy **winmm** API, which is also polling.
 
 Overlays that inject into the render pipeline and tools that synthesise input
@@ -252,20 +297,21 @@ Not affiliated with or endorsed by Cloud Imperium Games.
 
 ## Install
 
-One download, no installer. The zip is the whole program: Python, every
-dependency, the OCR models and IRIS's letter model are already inside it. Nothing is written
+One download, no installer. The zip is the whole program, built in Rust:
+the OCR models and IRIS's networks are built into it. Nothing is written
 outside the folder you unpack it into.
 
 ### Unpack and run
 
-1. Download **sc-watch-x.y.z.zip**.
+1. Download **sc-watch-x.y.z-windows-x86_64.zip**.
 2. **Right-click the zip, choose Properties, tick Unblock**, then Apply.
    Windows marks downloaded files and will otherwise complain when you run the
    executables.
 3. Extract it somewhere you can write to. `D:\Games\sc-watch` is fine.
    **Do not extract into `C:\Program Files`**, which is read-only for normal
    accounts.
-4. Run **`sc-watch.bat`**. Two console windows open and a browser tab appears.
+4. Run **`sc-watch.exe`**. A console window opens and a browser tab appears.
+   Closing that window stops sc-watch.
 
 Windows may warn about an unrecognised publisher. That is because the build is
 not code-signed, which costs money and a registered organisation. Choose
@@ -286,21 +332,44 @@ sc-watch.exe --where
 
 prints exactly where the program and your data are.
 
+### Linux
+
+**sc-watch-x.y.z-linux-x86_64.tar.gz** is the same program for Linux. Unpack
+it in your home folder (not on a Windows drive: that keeps no "may run" flag)
+and double-click **sc-watch**, or run `./sc-watch` in a terminal. It needs
+nothing installed beyond the system's C library, and works the same on
+Bazzite and other immutable systems. The `README.txt` in the folder covers it
+all; in short:
+
+- **The screen.** On a Wayland desktop (KDE Plasma's default) the desktop asks
+  once which screen to share - pick the one the game is on - and shares the
+  same one from then on. **Settings → Maintenance → Share a different
+  screen** makes it ask again. A game on X11 is read straight from X11.
+- **HDR.** Nothing to set: with HDR on, KDE converts the screen to SDR itself
+  before sharing it. The start-up lines say whether KDE has HDR on.
+- **Keys.** Joystick buttons work as they are. Keyboard keys need your user in
+  the `input` group, because Linux lets only that group read keyboards:
+  **Settings → Maintenance → Let sc-watch read keyboard keys** sets it up
+  through the desktop's own password dialog, then log out and back in. Being
+  in the group lets any program you run read keystrokes.
+- **Speech** goes through speech-dispatcher (`spd-say`); without it the tones
+  still play, and the start-up lines say so.
+
 ### From source
 
-For anyone who wants to read or change the code. Python 3.11 or newer.
+For anyone who wants to read or change the code. Rust (stable), then:
 
 ```
-pip install -r requirements.txt
-python watch.py
+cargo build --release -p scw-app -p scw-watch -p scw-ui
+target/release/sc-watch
 ```
 
-Run the UI in a second terminal with `python ui_server.py`, or use
-`sc-watch.bat` to start both.
-
-Run from source and everything stays beside the scripts, exactly where you
-would expect. The pinned versions matter, see
-[A warning about the numbers](#a-warning-about-the-numbers).
+`sc-watch` is the watcher and the page together; `sc-watch-watcher` and
+`sc-watch-ui` run each alone. Run from source and everything stays in your
+user profile's data folder (`sc-watch --where` says where), unless a
+`portable.txt` sits beside the program. How the Rust version was checked
+against the Python one, and everything else about the code, is in
+[PORT.md](PORT.md).
 
 ### Upgrading
 
@@ -309,7 +378,7 @@ this version keeps it in the `data` folder beside the program. Until you bring
 it over, sc-watch opens an empty database - and says so at the top of the page
 and in the watcher window. The old data is untouched.
 
-1. Close both sc-watch windows.
+1. Close sc-watch.
 2. If you installed 0.1.x with its setup program, uninstall it (Windows
    Settings, Apps). **When it asks whether to delete your data, answer No.**
 3. Unpack the new zip. In the new folder, make a folder called **`data`** if
@@ -317,13 +386,15 @@ and in the watcher window. The old data is untouched.
 4. Paste `%LOCALAPPDATA%\sc-watch` into Explorer's address bar, and **copy**
    everything in it into that `data` folder. Copy rather than move: the old
    folder is your backup until you are happy.
-5. Run **`sc-watch.bat`**. Your contacts are back, and the note goes away.
+5. Run **`sc-watch.exe`**. Your contacts are back, and the note goes away.
 
 Or skip the copy: delete `portable.txt` from the new folder and it goes on
 using `%LOCALAPPDATA%\sc-watch`, as 0.1.x did.
 
-**From 0.2.0 on.** Close both windows, unpack the new zip somewhere, and copy
-your **`data`** folder into it. Nothing else in the folder is yours.
+**From 0.2.0 on - 0.3.0 to 0.4.0 included.** Close sc-watch, unpack the new
+zip somewhere, and copy your **`data`** folder into it. Nothing else in the
+folder is yours. 0.4.0 is a new program in Rust, and it reads the same data:
+your database, reports, lists, settings and audits all come across.
 
 Your database is upgraded in place the first time the new version opens it.
 Older databases keep working; nothing is dropped, and anything new is added
@@ -570,8 +641,9 @@ match the labels you see on screen exactly. Advanced settings are hidden until
 you tick **Show advanced settings**, and they are hidden because the defaults
 were measured and are usually right.
 
-Changing most Capture and Detection settings needs the watcher restarted.
-There is a **Restart watcher** button in Maintenance.
+Most Capture and Detection settings are read when the watcher starts, so
+saving one restarts the watcher by itself - the page says so. There is also a
+**Restart watcher** button in Maintenance.
 
 ### Capture
 
@@ -592,8 +664,8 @@ There is a **Restart watcher** button in Maintenance.
 | **Gap between frames** | `0.1 s` | How long to wait between those frames. Tight is better: contacts drift and labels fade, and a late frame often catches neither. **Start at `0.1`.** Above about `0.5` the hit rate drops off, so treat `0.5` as the practical ceiling rather than the range end. |
 | **Delay before first frame** | `0 s` | Waits after the key press before grabbing. Set `0.3` to `0.5` if you tend to press the key while the scan animation is still sweeping. Every second here is a second before you get an answer. |
 | **Always-on read delay** *(adv)* | `0.5 s` | With Trigger `auto`: how long to wait after a new contact appears before reading it. The HUD types a new name in letter by letter, and reading at once caught half-typed names. |
-| **Monitor** | `1` | Which screen the game is on, counting from 1. If you get black frames or the wrong screen, this is the setting. |
-| **HDR capture** | `auto` | With Windows HDR on for the game's screen: captures the HDR picture and converts it back to the game's own image, instead of the blown-out copy Windows gives capture tools. `off` always uses the ordinary copy. See [HDR: what to set](#5-hdr-what-to-set). |
+| **Monitor** | `1` | Which screen the game is on, counting from 1. If you get black frames or the wrong screen, this is the setting. On a Linux Wayland desktop the desktop picks the screen instead (see [Linux](#linux)). |
+| **HDR capture** | `auto` | With Windows HDR on for the game's screen: captures the HDR picture and converts it back to the game's own image, instead of the blown-out copy Windows gives capture tools. `off` always uses the ordinary copy. See [HDR: what to set](#5-hdr-what-to-set). Windows only: on Linux, KDE converts the screen itself. |
 | **Key poll rate** *(adv)* | `5 Hz` | How often the trigger key is checked. `10` if presses feel missed. Costs a little CPU. |
 | **Queued reads** *(adv)* | `3` | How many presses can stack up while a read is already running. Raise it if you mash the key in a busy moment. |
 
@@ -603,10 +675,10 @@ There is a **Restart watcher** button in Maintenance.
 
 | setting | default | what it does |
 |---|---|---|
-| **Name reader** | `iris` | `iris`: IRIS's finder and per-letter reader - about ten times faster than OCR; the focus keys do a normal read. `iris+ocr`: IRIS, with OCR for the plates it is unsure of. `ocr`: the reader before 0.3.0 - slower, but in a busy cockpit it finds plates IRIS's finder skips. Chat reads always use OCR. |
+| **Name reader** | `iris` | `iris`: IRIS's reader (which one: [IRIS reader](#iris-reader)) - about ten times faster than OCR; the focus keys do a normal read. `ocr`: the reader from before 0.3.0, for when Star Citizen's own HDR option is on and IRIS reads nothing - slower, with focused and wide + centre reads. A saved `iris+ocr` reads as `iris`. Chat reads always use OCR. |
 | **IRIS scan area** *(adv)* | `whole` | How much of the screen the IRIS reader searches: `whole`; `narrow` skips 5 % top and bottom and 3 % each side; `iris` is IRIS's own 15 % and 8 %, which skips contacts near the edges; `centre` the middle half. Smaller is faster. |
 | **IRIS always-on scan area** *(adv)* | `narrow` | With Trigger `auto`: the area scanned on every frame to notice a new contact. Reads still use the scan area above. |
-| **OpenCV threads** *(adv)* | `2` | CPU threads for image work. Measured in game: 2 used half the CPU of OpenCV's default - every core - at the same speed. `0` = every core. |
+| **OpenCV threads** *(adv)* | `2` | Does nothing since 0.4.0, which has no OpenCV; kept so older settings load. |
 | **Votes to announce** | `1` | How many frames of a burst must agree before a name is announced. `1` is fast and occasionally wrong. **`2` is the single setting most worth changing**, and costs you nothing but a moment. |
 | **Range gate** *(adv)* | off | An extra check that a range line really is one. Rejects more junk and occasionally a real contact with it. OCR reader only. |
 | **Re-read dim range lines** | off | **Turn this on if you can plainly see names that never get reported.** Some displays draw the range line dimmer than the name above it, and one brightness rule then keeps half a label and throws the contact away. Costs about half a second per read. This completely fixed one tester's setup. OCR reader only. |
@@ -668,7 +740,7 @@ the watcher window.
 | setting | default | what it does |
 |---|---|---|
 | **Look handles up** | on | Look players up at all. Off, the watcher looks nobody up and the background checks ask nothing; buttons you press still do. |
-| **Lookup source** | `sentry` | `sentry` asks SENTRY first and starcitizen-api.com for what it cannot answer. `sci` asks only starcitizen-api.com, the way it worked before SENTRY - and then nothing is looked up without a key. |
+| **Lookup source** | `SENTRY first` | `SENTRY first` asks SENTRY first and starcitizen-api.com for what it cannot answer. `starcitizen-api.com only` asks only starcitizen-api.com, the way it worked before SENTRY - and then nothing is looked up without a key. |
 | **Votes before lookup** | `2` | How confident the reader must be before a name is looked up. Lower means more lookups on possibly-misread names. Confirming an audit by hand always looks up. |
 | **API mode** *(adv)* | `auto` | For starcitizen-api.com only. `auto` lets it answer from its own stored copy where it has one; `live` makes it read RSI every time, which is slower; `cache` only ever uses its stored copies. Member lists always use `live`. Leave it on `auto`. |
 
@@ -709,8 +781,10 @@ development one directory reached 1.1 GB.
 | **Always keep newest** | `20` | Never delete the most recent N in a directory, whatever the age rule says. |
 | **Hard file cap** *(adv)* | `0` | A cap regardless of age. `0` means no cap. |
 
-Maintenance also holds one-off jobs. Every one shows you what it would do
-before it does it.
+Maintenance also holds one-off jobs - deleting misreads, looking up
+contacts that were never checked, restarting the watcher and, on Linux,
+sharing a different screen and setting up keyboard keys. Every one that
+deletes anything shows you what it would do before it does it.
 
 ### Interface
 
@@ -725,6 +799,33 @@ before it does it.
 | **Square tiles** | on | |
 | **Show advanced settings** | off | Reveals everything marked *(adv)* above. |
 
+### IRIS reader
+
+| setting | default | what it does |
+|---|---|---|
+| **IRIS reader version** | `2.2` | `2.2`: IRIS 2.2.0's reader - one network finds each plate's distance line and name rows, one reads a whole row; it reads names over bright ground, red names and names wrapped onto two or three rows that 2.1 often missed. `2.1`: the letter-by-letter reader 0.3.0 used, for comparing, or if 2.2 misbehaves on your screen. Only with the `iris` name reader. |
+
+### Name reads
+
+| setting | default | what it does |
+|---|---|---|
+| **Complete short reads** | `300 s` | About one read in twenty stops early in a name. A burst's name that is the start of a name confirmed (two votes or more) this many seconds ago or less becomes that name - announced, logged and looked up as it - when it has four letters or more, only one name fits, and the short name is not somebody's own (on your lists, or an account RSI confirmed). `0` turns it off. |
+
+### Mining overlay
+
+See [The mining overlay](#the-mining-overlay) for what it does.
+
+| setting | default | what it does |
+|---|---|---|
+| **Mining overlay** | `off` | `on` finds the scanner's signal in the HUD, reads it, and draws what it is just under it. `off` runs none of it. |
+| **Mining overlay key** | `off` | Each press pauses the overlay or carries on, and says so. `off`: it runs all the time. |
+| **Keep the last label** | `10 s` | How long the label stays after the game drops its signal number. `0` takes it down with the number. |
+| **Mining label size** | `150 %` | The label's letters, as a share of the signal's own digit height. |
+| **Mining reads a second** | `60` | Once a signal is found, how often it is read and the label moved. `30` is half the work. `0` reads every frame. |
+| **Mining search: top / bottom / width** *(adv)* | `400 / 600 / 300 px` | Where on the screen the signal is looked for while none is found, in pixels of a 1440-line screen (scaled to yours). |
+| **Game field of view** *(adv)* | `auto` | Tilts the label as the game tilts its HUD. `auto` reads it from the game's settings file (see **Game folder**); or give it in degrees. |
+| **Game folder** *(adv)* | empty | The game's folder (the one with `Bin64` and `user` in it), when the game is not in the launcher's default folder - for its field of view. sc-watch never looks at the running game itself. |
+
 ### If you change one thing
 
 **Votes to announce, from `1` to `2`.** It is the difference between a tool
@@ -734,9 +835,9 @@ that is usually right and one you can act on.
 
 ## Wide and centre: the one to try if reads are poor
 
-*For the OCR readers (`ocr`, `iris+ocr`). With the default `iris` reader the
-focus and wide + centre keys do a normal read: IRIS has no per-frame budget
-to share out.*
+*For the OCR reader (`ocr`). With the default `iris` reader the focus and
+wide + centre keys do a normal read: IRIS has no per-frame budget to share
+out.*
 
 The reader has a fixed budget of recognition work per frame. A **wide** read
 covers the whole screen but splits that budget across every label on it, so a
@@ -838,6 +939,24 @@ worse. Widen **Focused box size** if your targets sit off-centre.
 
 ---
 
+## The mining overlay
+
+Off until you turn it on (**Settings → Mining overlay**). Scan a rock in game
+and a label just under the scanner's signal says what it is - the rock and how
+many, "Hephaestanite 4x" - from IRIS's table of signals (your copy is
+`mining.txt` in the data folder). It reads the signal with IRIS 2.3.0's two
+networks and follows it as your head turns, tilted as the HUD is.
+
+It is a click-through window above the game, so the game must be borderless
+windowed, not exclusive fullscreen. On Linux it is drawn on the desktop's
+overlay layer (KDE Plasma, Sway, Hyprland); on GNOME, which has none, labels
+are written in the console instead.
+
+The tilt needs the game's field of view, read from the game's settings file
+when the game is in the launcher's default folder. Elsewhere set **Game
+folder**, or give the field of view in degrees; until then labels are placed
+as at 70 degrees.
+
 ## Keys, joysticks and combinations
 
 Press **detect** next to any key setting, then press what you want to use. It
@@ -859,8 +978,9 @@ device order can change between reboots and a hardware id will not.
 
 ### Joystick support, and its one real limit
 
-Joysticks are read through the legacy Windows joystick API. It installs
-nothing and intercepts nothing, which is why it was chosen.
+Joysticks are read through the legacy Windows joystick API (on Linux,
+evdev). It installs nothing and intercepts nothing, which is why it was
+chosen.
 
 It has a hard limit of **32 buttons and 6 axes per device**, and **16 devices**
 total. That limit is in the Windows API, not in this tool.
@@ -920,20 +1040,10 @@ Work down this list. It is ordered by how often each one is the answer.
    [HDR: what to set](#5-hdr-what-to-set).
 9. **A busy cockpit with the IRIS reader.** Try **Name reader** `ocr`.
 
-Still stuck? Take a screenshot of your HUD with a contact visible in it, then
-run this from the folder sc-watch is installed in:
-
-```
-sc-watch.exe --check-resolution "C:\path\to\myscreenshot.png"
-```
-
-It reports, in the order things break: whether the image is letterboxed,
-whether any HUD text is bright enough to find, how tall your labels are in
-pixels, and what the reader made of the frame. That output is the useful thing
-to attach to a bug report.
-
-To open a prompt in the right folder, type `cmd` into the Explorer address bar
-while you are in the install directory and press Enter.
+Still stuck? Turn on **Save every frame (debug)**, ping and read a contact
+you can plainly see, then send a support bundle - see
+[Sending a support bundle](#sending-a-support-bundle). The frames and the
+session log say what the reader made of your screen.
 
 **Save screenshots as PNG, not JPEG.** JPEG compression damages exactly the
 thin bright text this depends on, and it makes it impossible to tell whether a
@@ -1189,11 +1299,13 @@ No warranty. This tool reads blurry text off a screen and is sometimes wrong
 about a name. Treat what it tells you accordingly.
 
 Third-party components keep their own licences, all compatible with GPL-3.0
-and listed with full texts in `THIRD-PARTY-NOTICES.txt`. All are permissive
-but one: the IRIS name reader - the nameplate finder, the letter reader and
-its letter model, from [IRIS](https://github.com/Niteb1rd/IRIS) by Niteb1rd -
-is GPL-3.0 like this project, ported from C# to Python, and the word list of
-labels that are not players is taken in part from it.
+and listed with full texts in `licenses/third-party.html` in the download.
+All are permissive but one: [IRIS](https://github.com/Niteb1rd/IRIS) by
+Niteb1rd - the nameplate finders and name readers (2.0's letter reader and
+2.2.0's two networks), the mining reader (2.3.0's two networks) and their
+models - is GPL-3.0 like this project, ported from C# to Rust, and the word
+list of labels that are not players is taken in part from it. The OCR models
+are PaddleOCR's PP-OCRv3 (Apache-2.0).
 
 ---
 
@@ -1214,8 +1326,8 @@ name someone.
 
 ### A warning about the numbers
 
-Every threshold in `sc_detector.py` (the OCR reader) is a measurement, not a
-guess. The IRIS reader's are IRIS's own, ported unchanged and checked to read
+Every threshold in the OCR reader (`crates/scw-ocr`) is a measurement, not a
+guess. The IRIS readers' are IRIS's own, ported unchanged and checked to read
 exactly as IRIS does. Each was
 chosen by running a 48-frame validation set and comparing what changed, and
 several obvious-looking improvements were tried and rejected because they made
@@ -1232,6 +1344,7 @@ repository can tell you that you were wrong. Build your own corpus first.
 Thresholds calibrated on one scene type break on others, and that is the single
 most reliable way to make this tool worse.
 
-The dependency versions in `requirements.txt` are part of the same story. OCR
-output is not stable across recogniser versions, so a different rapidocr moves
-the thresholds without anyone touching them.
+The OCR models and the steps around them are part of the same story. OCR
+output is not stable across recogniser versions, so the models are built in
+as RapidOCR 1.2.3 shipped them, and the Rust reader is checked to give the
+Python one's answers on the same crops.
