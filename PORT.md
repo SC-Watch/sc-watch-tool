@@ -1403,7 +1403,18 @@ cargo test --workspace
 ```
 
 CI (`.github/workflows/rust.yml`) runs format, lint (warnings are errors) and
-tests on Windows and Ubuntu for every push to this branch.
+tests on Windows and Ubuntu for every push to `main` and `rust-port`, and
+for pull requests into them. A `v*` tag builds the release
+(`.github/workflows/release.yml`): the Windows zip and the Linux tar.gz, as
+a draft release.
+
+**The Python program left the repository at 0.4.0** (the first Rust
+release); it is in the `v0.3.0` tag and in the history. Nothing built or
+tested here needs it. The fixture generators (`crates/*/tests/fixtures/
+make_*.py`) recorded the references from it and import it from the
+repository root: to run one again, bring it back in a scratch checkout -
+`git restore --source v0.3.0 -- '*.py' requirements.txt` - with the dev
+tree's Python environment.
 
 ## Data that never enters the repository
 

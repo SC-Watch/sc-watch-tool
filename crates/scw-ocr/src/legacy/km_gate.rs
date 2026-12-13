@@ -1,7 +1,7 @@
 //! km_gate.py: does a crop end in the glyphs 'km'? The last two glyphs,
 //! segmented against the crop's own brightest pixels at five thresholds,
 //! scaled to 30x18 and compared with a template made from real range boxes
-//! (km_template.npy, in the repository). Microseconds a crop; used to rank
+//! (models/km_template.npy). Microseconds a crop; used to rank
 //! the dim-range retries, and - with the gate setting on - to skip OCR on
 //! pairs whose range box does not end in 'km'.
 
@@ -22,7 +22,7 @@ const MIN_GLYPHS: usize = 3;
 const MAX_GLYPHS: usize = 8;
 const SEGMENT_FRACS: [f64; 5] = [0.45, 0.55, 0.65, 0.75, 0.85];
 
-static TEMPLATE_NPY: &[u8] = include_bytes!("../../../../km_template.npy");
+static TEMPLATE_NPY: &[u8] = include_bytes!("../../../../models/km_template.npy");
 
 /// The 'km' template (18 rows of 30), from km_template.npy.
 pub fn template() -> &'static [u8] {

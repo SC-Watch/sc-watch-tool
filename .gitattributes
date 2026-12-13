@@ -8,7 +8,6 @@
 
 # Byte-exact, never touched.
 LICENSE            -text
-km_template.npy    binary
 *.bin              binary
 *.wav              binary
 *.npy              binary
@@ -18,7 +17,3 @@ km_template.npy    binary
 # The OCR models' character list: as extracted, byte for byte.
 models/ppocr/ppocr_keys.txt  -text
 models/ppocr/LICENSE-APACHE  -text
-
-# Windows needs real CRLF in these or they misbehave when double-clicked.
-*.bat              text eol=crlf
-*.iss              text eol=crlf
