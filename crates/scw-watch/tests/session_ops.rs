@@ -1103,5 +1103,43 @@ fn a_short_read_of_a_name_just_confirmed_is_completed() {
     );
     assert!(!r.events.iter().any(|e| e[0] == "completed"));
     drop(r);
+
+    // The short read is somebody's own name - the lookup cache holds a real
+    // RSI profile for it - so it stays as read, whatever was confirmed.
+    let rec: R = Arc::new(Mutex::new(Rec::default()));
+    let mut session = short_read_session(&root, &rec, 300.0);
+    let cache =
+        scw_rsi::cache::Cache::open(&root.join("rsi_cache.db"), Arc::new(scw_rsi::SystemClock))
+            .unwrap();
+    cache
+        .put_citizen(
+            &scw_rsi::model::Citizen {
+                handle: "STARWE".into(),
+                enlisted: "Jan 1, 2020".into(),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+    drop(cache);
+    session.run();
+    drop(session);
+    let r = rec.lock().unwrap();
+    assert_eq!(
+        bursts(&r),
+        vec![
+            json!([["STARWEAVER_9", 2, 2, 2.0]]),
+            json!([["STARWE", 1, 1, 2.1]])
+        ],
+        "{:?}",
+        r.events
+    );
+    assert!(!r.events.iter().any(|e| e[0] == "completed"));
+    drop(r);
+    // A placeholder or a miss is nobody: completed as before.
+    assert!(!scw_rsi::cache::confirmed_account(
+        &root.join("rsi_cache.db"),
+        "STARWEAVER_9"
+    ));
     let _ = std::fs::remove_dir_all(&root);
 }

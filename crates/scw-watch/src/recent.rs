@@ -10,6 +10,10 @@
 //! the start of a name a burst confirmed (two votes or more) in the last
 //! few minutes becomes that name. The range is not asked: a quantum jump
 //! moves a contact thousands of km between two pings.
+//!
+//! Never a name that is somebody's own (the caller says which: on the
+//! user's lists, or an account RSI confirmed): a player whose whole handle
+//! is the start of another's - STAR beside STARWEAVER - stays STAR.
 
 use scw_vision::names::vote::{MIN_PREFIX, Resolved};
 
@@ -109,18 +113,27 @@ impl RecentNames {
 
     /// A burst's contacts, each completed where it can be; contacts that
     /// became one name are merged, most votes first then nearest, as
-    /// `resolve` orders them.
-    pub fn complete_all(&self, rs: Vec<Resolved>, now: f64) -> (Vec<Resolved>, Vec<Completed>) {
+    /// `resolve` orders them. `somebody` says a read is a name in its own
+    /// right, never to be completed; it is asked only of a read that would
+    /// be.
+    pub fn complete_all(
+        &self,
+        rs: Vec<Resolved>,
+        now: f64,
+        somebody: &dyn Fn(&str) -> bool,
+    ) -> (Vec<Resolved>, Vec<Completed>) {
         let mut done = Vec::new();
         let completed: Vec<Resolved> = rs
             .iter()
-            .map(|r| match self.complete(r, now) {
-                Some((c, how)) => {
-                    done.push(how);
-                    c
-                }
-                None => r.clone(),
-            })
+            .map(
+                |r| match self.complete(r, now).filter(|_| !somebody(&r.name)) {
+                    Some((c, how)) => {
+                        done.push(how);
+                        c
+                    }
+                    None => r.clone(),
+                },
+            )
             .collect();
         if done.is_empty() {
             return (rs, done);
@@ -274,6 +287,33 @@ mod tests {
     }
 
     #[test]
+    fn somebodys_own_name_is_never_completed() {
+        // STAR is a player in their own right (on the user's lists, or an
+        // account RSI confirmed); STARWEAVER_9 was confirmed a moment ago.
+        let mut m = RecentNames::new(300.0);
+        m.remember(&res("STARWEAVER_9", 3, 3, 0.7, &[]), false, 100.0);
+        let star = res("STAR", 2, 2, 0.8, &[]);
+        let asked = std::cell::RefCell::new(Vec::new());
+        let somebody = |n: &str| {
+            asked.borrow_mut().push(n.to_string());
+            n == "STAR"
+        };
+        let (out, done) = m.complete_all(
+            vec![star.clone(), res("BLUE-FOX", 2, 2, 3.0, &[])],
+            110.0,
+            &somebody,
+        );
+        assert!(done.is_empty(), "{done:?}");
+        assert_eq!(out[0], star, "left as read");
+        // Asked only of the read that would have been completed.
+        assert_eq!(*asked.borrow(), vec!["STAR".to_string()]);
+        // Anybody else's short read still is.
+        let (out, done) = m.complete_all(vec![res("STARWE", 1, 1, 0.9, &[])], 110.0, &somebody);
+        assert_eq!(done.len(), 1);
+        assert_eq!(out[0].name, "STARWEAVER_9");
+    }
+
+    #[test]
     fn contacts_that_become_one_name_are_merged() {
         let mut m = RecentNames::new(300.0);
         m.remember(&res("TELLURIDE7", 4, 4, 1.3, &[]), false, 0.0);
@@ -284,6 +324,7 @@ mod tests {
                 res("TELLURI", 1, 2, 1.4, &[("TELLU", 1)]),
             ],
             2.0,
+            &|_| false,
         );
         assert_eq!(done.len(), 1);
         assert_eq!(
@@ -298,7 +339,7 @@ mod tests {
             res("BLUE-FOX", 2, 2, 3.0, &[]),
             res("BLUE-FOX", 1, 1, 40.0, &[]),
         ];
-        let (out, done) = m.complete_all(as_read.clone(), 2.0);
+        let (out, done) = m.complete_all(as_read.clone(), 2.0, &|_| false);
         assert!(done.is_empty());
         assert_eq!(out, as_read);
     }

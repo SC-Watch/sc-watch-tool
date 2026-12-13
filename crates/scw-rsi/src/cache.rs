@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use rusqlite::types::ValueRef;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde_json::Value;
 
 use crate::clock::Clock;
@@ -435,4 +435,33 @@ impl Cache {
             "bytes": std::fs::metadata(&self.path).map(|m| m.len()).unwrap_or(0),
         }))
     }
+}
+
+/// Does the lookup cache at `path` hold a profile RSI gave for `handle` - an
+/// account that exists, with an enlistment date, a record or an org (not a
+/// placeholder, a miss, or a sighting nothing could check)? Read only, the
+/// file opened for this alone; false when it or the row is missing.
+pub fn confirmed_account(path: &Path, handle: &str) -> bool {
+    let Ok(db) = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    ) else {
+        return false;
+    };
+    let data: Option<String> = db
+        .query_row(
+            "SELECT data FROM citizens WHERE handle=?",
+            [handle.to_uppercase()],
+            |r| r.get(0),
+        )
+        .optional()
+        .ok()
+        .flatten()
+        .flatten();
+    let Some(Value::Object(d)) = data.as_deref().and_then(|t| loads(t).ok()) else {
+        return false;
+    };
+    d.get("exists").is_none_or(|v| truthy(Some(v)))
+        && !truthy(d.get("unverified"))
+        && (truthy(d.get("enlisted")) || truthy(d.get("record")) || truthy(d.get("orgs")))
 }

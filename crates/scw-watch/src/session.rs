@@ -370,10 +370,29 @@ impl Session {
     }
 
     /// The burst's contacts so far, short reads of names seen lately
-    /// completed.
+    /// completed - never a read that is somebody's own name.
     fn resolved(&self, b: &BurstState) -> (Vec<Resolved>, Vec<Completed>) {
-        self.recent
-            .complete_all(resolve(&b.tally.accumulated, self.opts.min_votes), b.now)
+        self.recent.complete_all(
+            resolve(&b.tally.accumulated, self.opts.min_votes),
+            b.now,
+            &|name| self.somebody(name),
+        )
+    }
+
+    /// Is `name` somebody's own: on the user's lists (a report, a watchlist
+    /// entry, an org membership recorded by hand or on a flagged org's
+    /// roster), or an account the lookup cache holds a real RSI profile for?
+    fn somebody(&self, name: &str) -> bool {
+        if let Some(db) = self.p.db.as_ref()
+            && let Ok(a) = db.assess(name, None, false)
+            && (!a.reports.is_empty()
+                || !a.watchlist.is_empty()
+                || !a.manual_orgs.is_empty()
+                || !a.flagged_orgs.is_empty())
+        {
+            return true;
+        }
+        scw_rsi::cache::confirmed_account(&self.p.data_root.join("rsi_cache.db"), name)
     }
 
     /// The mining overlay's turn: its key, then - when a grab is due - the
