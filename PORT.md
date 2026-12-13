@@ -1464,8 +1464,12 @@ What the folder holds:
 SCW_PARITY_DATA=/path/to/parity-data cargo test --release -- --nocapture
 ```
 
-To work on another machine with it, copy the folder there by hand - never
-through the repository.
+To work on another machine with it, copy the folder there by hand or from
+the owner's private copy - never through this repository. Every list in it
+names its frames relative to the list's own folder (the chat and legacy
+tests take a relative line from there too, as the others always did), so
+the folder works wherever it is put, on Windows or Linux; frames the lists
+name that lived elsewhere sit in its `dev-frames/`.
 
 ## How the structure changes
 

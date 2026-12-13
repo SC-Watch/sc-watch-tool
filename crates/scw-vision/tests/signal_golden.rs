@@ -253,17 +253,18 @@ fn low_tau_looks_as_iris_looks() {
 }
 
 /// IRIS 2.3's search on real game frames, when SCW_PARITY_DATA has them:
-/// iris23/looks.txt lists mining/frames' frames with IRIS's default
-/// tracking boundary, and iris23/looks.jsonl and looks_low.jsonl are the
-/// bench's looks mode on them at IRIS's tau and at 0.1 (PORT.md). The
-/// frames are the user's screen: they never leave the PC.
+/// iris23/looks.txt lists mining/frames' frames (from the list's folder, as
+/// the bench reads them) with IRIS's default tracking boundary, and
+/// iris23/looks.jsonl and looks_low.jsonl are the bench's looks mode on them
+/// at IRIS's tau and at 0.1 (PORT.md). The frames are the user's screen:
+/// they never go public.
 #[test]
 fn real_frames_searched_as_iris_searches() {
     let Some(data) = std::env::var_os("SCW_PARITY_DATA").map(PathBuf::from) else {
         eprintln!("SCW_PARITY_DATA not set: the real frames are not checked");
         return;
     };
-    let (root, list) = (data.join("mining/frames"), data.join("iris23/looks.txt"));
+    let (root, list) = (data.join("iris23"), data.join("iris23/looks.txt"));
     if !list.is_file() || !data.join("iris23/looks.jsonl").is_file() {
         eprintln!("no iris23/looks.txt or looks.jsonl in SCW_PARITY_DATA: skipped");
         return;

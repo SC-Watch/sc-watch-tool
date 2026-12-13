@@ -157,10 +157,15 @@ fn the_legacy_reader_reads_as_sc_detector() {
     };
     let fx: Value =
         serde_json::from_slice(&std::fs::read(dir.join("legacy.json")).unwrap()).unwrap();
+    // A relative line is taken from the list's folder, so the data can be
+    // moved (another PC, another system) with the frames beside it.
     let frames: Vec<PathBuf> = std::fs::read_to_string(dir.join("frames.txt"))
         .unwrap()
         .lines()
-        .map(PathBuf::from)
+        .map(|l| {
+            let p = PathBuf::from(l.trim());
+            if p.is_absolute() { p } else { dir.join(p) }
+        })
         .collect();
     let refs = fx["frames"].as_array().unwrap();
     assert_eq!(frames.len(), refs.len());
