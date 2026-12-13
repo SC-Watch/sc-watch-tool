@@ -79,6 +79,10 @@ jobs:
           test -f portable.txt && test -f licenses/third-party.html
           grep -q 'github.com/Niteb1rd/IRIS' licenses/third-party.html
           grep -q 'github.com/PaddlePaddle/PaddleOCR' licenses/third-party.html
+          # every network built into the programs is named on the licence page
+          for m in $(grep -rhoE --include=*.rs --exclude-dir=tests --exclude-dir=examples 'models/[A-Za-z0-9./_-]+\.(bin|onnx)' "$GITHUB_WORKSPACE/crates" | sort -u | xargs -n1 basename); do
+            grep -q "$m" licenses/third-party.html || { echo "::error title=credits::$m is built in but not on the licence page"; exit 1; }
+          done
           echo "::notice title=linux build::$(du -sh . | cut -f1); needs: $(ldd ./sc-watch | awk '{print $1}' | paste -sd ' ')"
       - name: Linux build, uploaded
         if: runner.os == 'Linux'
@@ -103,6 +107,10 @@ jobs:
           SCW_DATA_ROOT="$RUNNER_TEMP/smoke" ./sc-watch.exe --help >/dev/null
           test -f portable.txt && test -f licenses/third-party.html
           grep -q 'github.com/Niteb1rd/IRIS' licenses/third-party.html
+          # every network built into the programs is named on the licence page
+          for m in $(grep -rhoE --include=*.rs --exclude-dir=tests --exclude-dir=examples 'models/[A-Za-z0-9./_-]+\.(bin|onnx)' "$GITHUB_WORKSPACE/crates" | sort -u | xargs -n1 basename); do
+            grep -q "$m" licenses/third-party.html || { echo "::error title=credits::$m is built in but not on the licence page"; exit 1; }
+          done
           echo "::notice title=windows build::$(du -sh . | cut -f1)"
       - name: Windows build, uploaded
         if: runner.os == 'Windows'
