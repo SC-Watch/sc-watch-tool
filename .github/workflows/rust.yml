@@ -1,14 +1,15 @@
-# The Rust port: format, lint and test on Windows and Linux, on every push to
-# the rust-port branch. Tests that need the real frame corpus skip themselves
-# here - those frames name real players and never leave the developer's PC
-# (PORT.md). Everything a runner can check without them, it checks.
+# sc-watch: format, lint and test on Windows and Linux, on every push to main
+# and rust-port and every pull request into them. Tests that need the real
+# frame corpus skip themselves here - those frames name real players and
+# never leave the developer's PC (PORT.md). Everything a runner can check
+# without them, it checks.
 name: rust
 
 on:
   push:
-    branches: [rust-port]
+    branches: [main, rust-port]
   pull_request:
-    branches: [rust-port]
+    branches: [main, rust-port]
   workflow_dispatch:
 
 permissions:
