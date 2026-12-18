@@ -10,6 +10,17 @@ Windows and Linux.
 
 ---
 
+## New in 0.4.1
+
+**Linux: runs on more systems.** 0.4.0's Linux programs needed glibc 2.43
+(Ubuntu 26.04, Fedora 44 and newer) and did not start on older systems such
+as Ubuntu 24.04 or SteamOS. 0.4.1 needs glibc 2.39 or newer.
+
+**A module of [SC All-In-One](https://github.com/SC-Watch/SC-All-In-One-Tool).**
+It can install, update, start and stop sc-watch from its own window: sc-watch
+stops cleanly when the file named in `SCW_STOP_FILE` appears, and no longer
+waits for Enter after an error when there is no terminal to press it in.
+
 ## New in 0.4.0
 
 **The same tool, rewritten in Rust.** One program, `sc-watch`, runs the
@@ -391,7 +402,7 @@ and in the watcher window. The old data is untouched.
 Or skip the copy: delete `portable.txt` from the new folder and it goes on
 using `%LOCALAPPDATA%\sc-watch`, as 0.1.x did.
 
-**From 0.2.0 on - 0.3.0 to 0.4.0 included.** Close sc-watch, unpack the new
+**From 0.2.0 on - 0.3.0 to 0.4.1 included.** Close sc-watch, unpack the new
 zip somewhere, and copy your **`data`** folder into it. Nothing else in the
 folder is yours. 0.4.0 is a new program in Rust, and it reads the same data:
 your database, reports, lists, settings and audits all come across.

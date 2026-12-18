@@ -1,11 +1,13 @@
-# The release: a v* tag builds the Windows zip and the Linux tar.gz here,
-# from the tagged commit, and puts them in a DRAFT GitHub release - you press
-# publish after checking the assets.
+# The release: builds the Windows zip and the Linux tar.gz here and puts them
+# in a DRAFT GitHub release - you press publish after checking the assets.
 #
-#   git tag -a v0.4.0 -m "sc-watch 0.4.0" && git push origin v0.4.0
+# - Actions tab, "Run workflow" on main with "Make a draft release" ticked:
+#   a draft release of the version in VERSION, its tag made on that commit
+#   when you publish it.
+# - Or a v* tag:  git tag -a v0.4.1 -m "sc-watch 0.4.1" && git push origin v0.4.1
 #
-# Buildable by hand from the Actions tab too: the archives as artefacts, and
-# no release. Useful for checking a build before committing to a tag.
+# "Run workflow" without the box, on any branch: the archives as artefacts,
+# and no release. Useful for checking a build before releasing it.
 #
 # One folder per system, portable by default - portable.txt keeps the
 # database, settings and screenshots in data beside the programs - exactly as
@@ -18,6 +20,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      draft_release:
+        description: "Make a draft release of this version (main only), to check and publish"
+        type: boolean
+        default: false
 
 permissions:
   contents: write        # needed to create the release and upload assets
@@ -27,7 +34,10 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        # Linux on the oldest supported Ubuntu: a program runs only where the
+        # glibc is at least the one it was built against, and ubuntu-latest
+        # (26.04, glibc 2.43) made 0.4.0 need the newest distributions.
+        os: [windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -38,11 +48,12 @@ jobs:
       - name: The tag, VERSION and the programs' version agree
         # A release labelled v0.4.0 whose programs say 0.3.9 is the kind of
         # thing nobody notices until someone reports a bug against it.
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.draft_release
         shell: bash
         run: |
-          tag="${GITHUB_REF_NAME#v}"
           file="$(tr -d '[:space:]' < VERSION)"
+          tag="$file"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then tag="${GITHUB_REF_NAME#v}"; fi
           crate="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
           echo "tag=$tag  VERSION=$file  Cargo.toml=$crate"
           if [ "$tag" != "$file" ] || [ "$tag" != "$crate" ]; then
@@ -96,10 +107,21 @@ jobs:
 
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && inputs.draft_release)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Work out the tag
+        id: tag
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="v$(tr -d '[:space:]' < VERSION)"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Releasing $tag"
 
       - uses: actions/download-artifact@v8
         with:
@@ -107,18 +129,36 @@ jobs:
           merge-multiple: true
 
       - name: Both archives, and nothing else
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
         run: |
           ls -l assets
-          v="${GITHUB_REF_NAME#v}"
+          v="${TAG#v}"
           test -f "assets/sc-watch-$v-windows-x86_64.zip"
           test -f "assets/sc-watch-$v-linux-x86_64.tar.gz"
           test "$(ls assets | wc -l)" -eq 2
 
-      - name: The draft release
-        uses: softprops/action-gh-release@v3
-        with:
-          draft: true          # you press publish, after checking the assets
-          name: sc-watch ${{ github.ref_name }}
-          body_path: packaging/release-notes.md
-          files: assets/*
-          fail_on_unmatched_files: true
+      - name: The draft release, or fill one that exists
+        # A draft: you press publish, after checking the assets.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          repo="$GITHUB_REPOSITORY"
+          if gh release view "$TAG" --repo "$repo" >/dev/null 2>&1; then
+            is_draft=$(gh release view "$TAG" --repo "$repo" --json isDraft --jq .isDraft)
+            if [ "$is_draft" != true ]; then
+              echo "::error::$TAG is already published. Set a new version in VERSION and Cargo.toml first."
+              exit 1
+            fi
+            gh release upload "$TAG" --repo "$repo" --clobber assets/*
+          else
+            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && gh api "repos/$repo/git/ref/tags/$TAG" >/dev/null 2>&1; then
+              echo "::error::The tag $TAG already exists. Set a new version in VERSION and Cargo.toml first."
+              exit 1
+            fi
+            # On "Run workflow", the tag is made on this commit when the
+            # draft is published.
+            gh release create "$TAG" --repo "$repo" --draft --target "$GITHUB_SHA" \
+              --title "sc-watch $TAG" --notes-file packaging/release-notes.md assets/*
+          fi

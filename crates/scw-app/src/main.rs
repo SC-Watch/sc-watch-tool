@@ -124,6 +124,9 @@ fn run() -> i32 {
             }
         });
     }
+    if let Some(file) = std::env::var_os(scw_app::STOP_FILE).filter(|f| !f.is_empty()) {
+        scw_app::stop_on_file(file.into(), app.stop.clone());
+    }
     if let Some(listener) = listener {
         let mut ui = Ui::with_hub(
             roots.clone(),

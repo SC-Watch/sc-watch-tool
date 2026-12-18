@@ -20,7 +20,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        # The test builds' Linux programs run where the glibc is at least the
+        # one they were built against: the oldest supported Ubuntu.
+        os: [windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -61,11 +63,6 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" cargo test -q -p scw-capture --test x11_xvfb -- --nocapture
           SCW_OVERLAY_X11_TEST=1 xvfb-run -a -s "-screen 0 1280x720x24" cargo test -q -p scw-overlay --test overlay_x11 -- --nocapture
           cargo test -q -p scw-input --test linux_uinput -- --nocapture
-      # The Wayland capture against real PipeWire, a headless Wayland
-      # desktop and the screen-cast portal (the script says what ran).
-      - name: Linux screen-cast tests
-        if: runner.os == 'Linux'
-        run: bash .github/scripts/linux-screencast.sh
       # The Linux test build: a folder to unpack and run (portable, its data
       # beside it), downloadable from the run's page for 30 days.
       - name: Linux build
@@ -134,3 +131,18 @@ jobs:
             msg != "" && n < 20 { gsub(/%/, "%25"); msg = msg $0 "%0A"; n++ }
             END { if (msg != "") print msg }
           ' test.log
+
+  # The Wayland capture against real PipeWire, a headless Wayland desktop and
+  # the screen-cast portal (the script says what ran). On the newest Ubuntu,
+  # apart from the builds above: 24.04's portal refuses the share ("A backend
+  # call failed: Operation not permitted").
+  screencast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        run: rustup update stable && rustup default stable
+      - name: Linux screen-cast tests
+        run: |
+          sudo apt-get update -qq
+          bash .github/scripts/linux-screencast.sh
