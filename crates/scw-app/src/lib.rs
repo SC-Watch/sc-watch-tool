@@ -17,6 +17,28 @@
 
 pub mod terminal;
 
+/// Names a file whose appearance stops sc-watch as Ctrl+C does. For a
+/// program that starts sc-watch without a console (SC All-In-One on
+/// Windows, where there is no Ctrl+C to send to it): it creates the file
+/// and sc-watch closes its session cleanly.
+pub const STOP_FILE: &str = "SCW_STOP_FILE";
+
+/// Set `stop` once `file` appears, then remove the file. A file left from
+/// before this start is removed first, so it does not stop this one.
+pub fn stop_on_file(file: std::path::PathBuf, stop: Arc<AtomicBool>) {
+    let _ = std::fs::remove_file(&file);
+    std::thread::spawn(move || {
+        while !stop.load(Ordering::Relaxed) {
+            if file.exists() {
+                let _ = std::fs::remove_file(&file);
+                stop.store(true, Ordering::Relaxed);
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    });
+}
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
@@ -278,6 +300,30 @@ impl App {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_stop_file_stops_it() {
+        let dir = std::env::temp_dir().join(format!("scw-stop-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("stop");
+        std::fs::write(&file, "from before").unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        stop_on_file(file.clone(), stop.clone());
+        std::thread::sleep(Duration::from_millis(600));
+        assert!(
+            !stop.load(Ordering::Relaxed),
+            "a file from before this start is not a request"
+        );
+        std::fs::write(&file, "").unwrap();
+        let t = std::time::Instant::now();
+        while !stop.load(Ordering::Relaxed) && t.elapsed() < Duration::from_secs(3) {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(stop.load(Ordering::Relaxed));
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(!file.exists(), "the request is taken");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn m(v: Value) -> Map<String, Value> {
         v.as_object().unwrap().clone()

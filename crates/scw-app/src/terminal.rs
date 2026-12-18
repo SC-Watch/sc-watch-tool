@@ -109,6 +109,11 @@ pub fn hold_on_error(rc: i32, env: &dyn Fn(&str) -> Option<String>) {
     if rc == 0 || rc == 130 || env(IN_TERMINAL).is_none_or(|v| v.trim().is_empty()) {
         return;
     }
+    // Started by a program that keeps its output (SC All-In-One sets
+    // IN_TERMINAL too, so that no terminal is opened): nobody to press Enter.
+    if !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+        return;
+    }
     eprintln!("\nsc-watch stopped (exit code {rc}). Press Enter to close this window.");
     let mut line = String::new();
     let _ = std::io::stdin().read_line(&mut line);
