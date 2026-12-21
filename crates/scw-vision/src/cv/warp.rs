@@ -1,4 +1,4 @@
-//! OpenCV's warps as IRIS 2.3's mining reader calls them, to the byte:
+//! OpenCV's warps as IRIS's mining reader calls them, to the byte:
 //! `getPerspectiveTransform` (an 8 x 8 LU solve), `warpPerspective` and
 //! `warpAffine` with linear interpolation and the edge repeated, and
 //! `cvtColor(BGR2GRAY)`.

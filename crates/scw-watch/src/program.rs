@@ -781,18 +781,21 @@ pub fn build_session(
         let mut run =
             crate::mining::MiningRun::new(view, &models, roots.data(&["mining.txt"]), toggle_label);
         run.hold_ms = number("mining_label_hold", 10.0).max(0.0) * 1000.0;
-        let rate = number("mining_rate", 60.0);
-        run.track_hz = if rate > 0.0 { rate.max(12.0) } else { 0.0 };
+        run.set_cpu(match text("mining_cpu", "normal").as_str() {
+            "high" => scw_vision::signal::CpuUsage::High,
+            "ultra" => scw_vision::signal::CpuUsage::Ultra,
+            _ => scw_vision::signal::CpuUsage::Normal,
+        });
         run.set_boundary(scw_vision::signal::MiningBoundary {
             top_px: number("mining_boundary_top", 400.0) as i32,
             bottom_px: number("mining_boundary_bottom", 600.0) as i32,
-            width_px: number("mining_boundary_width", 300.0) as i32,
+            width_px: number("mining_boundary_width", 440.0) as i32,
         });
         let fov = run.set_fov(&text("mining_fov", "auto"), &text("mining_game_folder", ""));
         run.set_board(board);
         let b = run.tracker.boundary.unwrap_or_default();
         println!(
-            "mining overlay     on - IRIS 2.3's reader ({}); labels in {}; {}",
+            "mining overlay     on - IRIS 2.4's reader ({}); labels in {}; {}",
             scw_vision::pixel::PixelModels::arithmetic(),
             run.describe(),
             match &run.key {
@@ -801,16 +804,9 @@ pub fn build_session(
             }
         );
         println!(
-            "                   looks {}-{} px down, {} px wide (at 1440 lines); locked: {}; \
-             field of view {fov}",
-            b.top_px,
-            b.bottom_px,
-            b.width_px,
-            if run.track_hz > 0.0 {
-                format!("{:.0} reads a second", run.track_hz)
-            } else {
-                "every frame".into()
-            }
+            "                   looks {}-{} px down, {} px wide (at 1440 lines); locked: \
+             followed {:.0} and read {:.0} times a second at most; field of view {fov}",
+            b.top_px, b.bottom_px, b.width_px, run.tracker.track_max_hz, run.tracker.read_hz
         );
         Some(run)
     } else {

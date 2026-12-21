@@ -34,6 +34,9 @@ pub struct MiningTable {
     pub version: Option<String>,
     labels: HashMap<i32, String>,
     pub max_signal: i32,
+    /// The least value the table names (IRIS 2.4's MiningTable.MinSignal;
+    /// 0 for an empty table).
+    pub min_signal: i32,
 }
 
 impl MiningTable {
@@ -54,12 +57,14 @@ impl MiningTable {
         let labels: HashMap<i32, String> =
             lists.into_iter().map(|(k, v)| (k, v.join(" / "))).collect();
         let max_signal = labels.keys().copied().max().unwrap_or(0);
+        let min_signal = labels.keys().copied().min().unwrap_or(0);
         Self {
             resources,
             errors,
             version,
             labels,
             max_signal,
+            min_signal,
         }
     }
 

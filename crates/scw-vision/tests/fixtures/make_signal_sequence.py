@@ -1,4 +1,4 @@
-# A synthetic scanner clip for the IRIS 2.3 mining tracker check
+# A synthetic scanner clip for the IRIS 2.4 mining tracker check
 # (signal/track): one signal box, drawn as make_signal_frames.py draws
 # them, over a still background in a 1920 x 1080 window. At 60 frames a
 # second it is found, drifts as a head turn would move it, and its value
@@ -25,8 +25,8 @@ style = random.randrange(1 << 30)
 
 def drawn(text):
     random.seed(style)  # the same font, colours and tilt for each value
-    box, corners = frames.signal_box(text, digit)
-    return frames.perspective(box, corners)
+    box, corners, _, _ = frames.signal_box(text, digit)
+    return frames.perspective(box, corners)[0]
 
 
 first, second = drawn("3,170"), drawn("6,340")
@@ -51,7 +51,7 @@ for i in range(40):
         lines.append(f"- {ms!r}")
         continue
     img = background.copy()
-    picture, _ = box
+    picture = box
     img.paste(picture, (int(round(x)), int(round(y))), picture)
     name = f"seq_{i:03d}.png"
     img.save(os.path.join(out, name))

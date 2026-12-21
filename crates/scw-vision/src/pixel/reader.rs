@@ -19,9 +19,6 @@ pub const LINE_UNIT_AT_1440: f64 = 12.0;
 /// The widest a row may be, sized (PixelReader's MaxBaseWidth).
 const MAX_BASE_WIDTH: usize = 1024;
 
-/// What IRIS 2.3's mining reader reads.
-pub const MINING_CHARSET: &str = "0123456789,";
-
 /// The line unit for a game window this many lines tall.
 pub fn line_unit(window_height: usize) -> f64 {
     LINE_UNIT_AT_1440 * window_height as f64 / 1440.0
@@ -73,17 +70,6 @@ impl ReaderModel {
             ));
         }
         Ok(model)
-    }
-
-    /// IRIS 2.3's mining reader (ShippedModels.LoadMiningReader): digits
-    /// and commas, nothing else.
-    pub fn mining(file: ReaderFile, calibration: &Calibration) -> Result<Self, ModelError> {
-        if file.charset.iter().collect::<String>() != MINING_CHARSET {
-            return Err(ModelError(
-                "the shipped mining reader does not read digits and commas".into(),
-            ));
-        }
-        Self::quantised(file, calibration)
     }
 
     /// ReaderQuant's checks and quantisation, whatever the reader reads.
@@ -470,7 +456,7 @@ fn pool(pre: &Buf, next: &mut Buf, (ph, pw): (usize, usize), rows: usize, out_w:
 }
 
 /// PixelOps.LogSoftmaxT: per column, in double precision, back to single.
-fn log_softmax(z: &[f32], classes: usize, steps: usize) -> Vec<f32> {
+pub(crate) fn log_softmax(z: &[f32], classes: usize, steps: usize) -> Vec<f32> {
     let mut r = vec![0f32; steps * classes];
     for t in 0..steps {
         let mut m = f64::NEG_INFINITY;

@@ -64,7 +64,7 @@ impl HeldValue {
 
 /// LabelSizeHold: the box's height, held while the median of the last
 /// looks stays within LabelSizeHoldShare of it; past that for
-/// LabelSizeBeyondLooks looks it settles on the mean of the next looks.
+/// LabelSizeBeyondLooks looks it settles on the median of the next looks.
 #[derive(Clone, Debug)]
 pub struct LabelSizeHold {
     settings: MiningSettings,
@@ -74,12 +74,16 @@ pub struct LabelSizeHold {
     beyond: u32,
 }
 
-fn mean(v: &[f64]) -> f64 {
-    let mut s = 0.0;
-    for x in v {
-        s += x;
+/// LabelSizeHold.Median: the middle look (the mean of the middle two).
+fn median(v: &[f64]) -> f64 {
+    let mut sorted = v.to_vec();
+    sorted.sort_by(|a, b| a.total_cmp(b));
+    let n = sorted.len();
+    if n % 2 == 1 {
+        sorted[n / 2]
+    } else {
+        (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0
     }
-    s / v.len() as f64
 }
 
 impl LabelSizeHold {
@@ -134,7 +138,7 @@ impl LabelSizeHold {
         }
         if !self.settle.is_empty() && self.settle.len() < s.label_size_settle_looks {
             self.settle.push(height);
-            self.held.retarget(mean(&self.settle), ms);
+            self.held.retarget(median(&self.settle), ms);
             if self.settle.len() >= s.label_size_settle_looks {
                 self.settle.clear();
             }
@@ -143,15 +147,7 @@ impl LabelSizeHold {
         if self.recent.len() < looks {
             return;
         }
-        let mut sorted = self.recent.clone();
-        sorted.sort_by(|a, b| a.total_cmp(b));
-        let n = sorted.len();
-        let median = if n % 2 == 1 {
-            sorted[n / 2]
-        } else {
-            (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0
-        };
-        if (median / self.held.target - 1.0).abs() < s.label_size_hold_share {
+        if (median(&self.recent) / self.held.target - 1.0).abs() < s.label_size_hold_share {
             self.beyond = 0;
             return;
         }
@@ -162,7 +158,7 @@ impl LabelSizeHold {
         self.beyond = 0;
         self.settle.clear();
         self.settle.extend_from_slice(&self.recent);
-        self.held.retarget(mean(&self.settle), ms);
+        self.held.retarget(median(&self.settle), ms);
     }
 }
 
@@ -550,6 +546,91 @@ pub fn hud_box(
     let boxed = BoxCorners::new(tl, tr, br, bl);
     let c = boxed.centre();
     Some(boxed.offset(centre.x - c.x, centre.y - c.y))
+}
+
+/// HudView.RowDirection: the unit direction of the HUD's rows at `at`
+/// (straight right where the view cannot be made).
+pub fn row_direction(
+    at: Point2d,
+    window_width: i32,
+    window_height: i32,
+    focal: f64,
+    elevation_degrees: f64,
+) -> Point2d {
+    let Some(view) = View::at(at, window_width, window_height, focal, elevation_degrees) else {
+        return Point2d::new(1.0, 0.0);
+    };
+    let (u, _) = view.axes();
+    let length = (u.x * u.x + u.y * u.y).sqrt();
+    if length > 0.0 {
+        Point2d::new(u.x / length, u.y / length)
+    } else {
+        Point2d::new(1.0, 0.0)
+    }
+}
+
+/// HudView.TurnSlant: how far the HUD's rows turn from level at `at`, and
+/// how far its columns lean from square to them, in degrees.
+pub fn turn_slant(
+    at: Point2d,
+    window_width: i32,
+    window_height: i32,
+    focal: f64,
+    elevation_degrees: f64,
+) -> Option<(f64, f64)> {
+    let view = View::at(at, window_width, window_height, focal, elevation_degrees)?;
+    let (u, v) = view.axes();
+    if (u.x == 0.0 && u.y == 0.0) || (v.x == 0.0 && v.y == 0.0) {
+        return None;
+    }
+    let pi = std::f64::consts::PI;
+    let turn = u.y.atan2(u.x) * 180.0 / pi;
+    let (px, py) = (-u.y, u.x);
+    Some((
+        turn,
+        (px * v.y - py * v.x).atan2(px * v.x + py * v.y) * 180.0 / pi,
+    ))
+}
+
+/// HudView.Rectify: the 3 x 3 transform (row by row) that takes the HUD's
+/// flat panel at `at` - a pixel a pixel at its centre - to the screen.
+pub fn rectify(
+    at: Point2d,
+    window_width: i32,
+    window_height: i32,
+    focal: f64,
+    elevation_degrees: f64,
+) -> Option<[f64; 9]> {
+    let view = View::at(at, window_width, window_height, focal, elevation_degrees)?;
+    let (u, v) = view.axes();
+    let lu = (u.x * u.x + u.y * u.y).sqrt();
+    let lv = (v.x * v.x + v.y * v.y).sqrt();
+    if !(lu > 0.0) || !(lv > 0.0) {
+        return None;
+    }
+    let w0 = view.r20 / lu;
+    let w1 = view.r21 / lv;
+    let w2 = view.r22 - view.t * view.r21;
+    if !(w2 > 1e-6) {
+        return None;
+    }
+    let x0 = view.f * view.r00 / lu + view.cx * w0;
+    let x1 = view.cx * w1;
+    let x2 = view.f * view.r02 + view.cx * w2;
+    let y0 = view.f * view.r10 / lu + view.cy * w0;
+    let y1 = view.f * view.r11 / lv + view.cy * w1;
+    let y2 = view.f * (view.r12 - view.t * view.r11) + view.cy * w2;
+    Some([
+        x0 / w2,
+        x1 / w2,
+        x2 / w2,
+        y0 / w2,
+        y1 / w2,
+        y2 / w2,
+        w0 / w2,
+        w1 / w2,
+        1.0,
+    ])
 }
 
 #[cfg(test)]

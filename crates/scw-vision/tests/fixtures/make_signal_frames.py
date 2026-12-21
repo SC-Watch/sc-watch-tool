@@ -1,8 +1,10 @@
-# Synthetic scanner frames for the IRIS 2.3 mining parity check (signal/):
-# a signal box - an icon, then a number such as 12,345 - drawn flat, then
-# tilted and placed on a varied background, with the box's true corners
-# written beside each frame. Not game frames, and not meant to read well -
-# only to give IRIS's own finder and reader, and the port, the same pixels.
+# Synthetic scanner frames for the IRIS 2.4 mining parity check (signal/):
+# a signal box - a map pin, then a number such as 12,345 - drawn flat, then
+# tilted and placed on a varied background, with the box's true corners,
+# the pin's centre and size and the number's end written beside each frame.
+# Not game frames - drawn from shapes and stock fonts, only to give IRIS's
+# own finder and reader, and the port, the same pixels (2.4's finder looks
+# for a pin left of the number, so the icon is one).
 #
 #   python3 make_signal_frames.py OUTDIR COUNT SEED WIDTH HEIGHT
 #
@@ -52,7 +54,8 @@ def background():
 
 
 def signal_box(text, digit):
-    """The box drawn flat at a digit height of `digit` px: its picture and size."""
+    """The box drawn flat at a digit height of `digit` px: its picture, its
+    corners, and the pin (centre, width, height) and the number's end."""
     bh = digit / CAP_SHARE
     f = ImageFont.truetype(random.choice(fonts), 10)
     # a font size whose capitals are `digit` tall
@@ -68,21 +71,34 @@ def signal_box(text, digit):
     w, h = int(math.ceil(bl)) + 2 * pad, int(math.ceil(bh)) + 2 * pad
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    hue = random.choice([(80, 220, 210), (90, 230, 120), (240, 220, 90), (240, 120, 80), (200, 200, 220)])
-    text_c = tuple(min(255, c + random.randint(-20, 20)) for c in hue) + (255,)
-    back_c = tuple(int(c * random.uniform(0.1, 0.3)) for c in hue) + (random.randint(140, 230),)
-    d.rectangle([pad, pad, pad + bl, pad + bh], fill=back_c, outline=text_c[:3] + (200,), width=max(1, int(bh / 14)))
-    # the icon: a diamond in the left part
-    cx, cy, r = pad + 0.75 * bh, pad + bh / 2, 0.3 * bh
-    d.polygon([(cx - r, cy), (cx, cy - r), (cx + r, cy), (cx, cy + r)], outline=text_c, width=max(1, int(bh / 12)))
+    hue = random.choice([(150, 140, 230), (120, 160, 230), (170, 130, 220), (90, 200, 220), (200, 200, 220)])
+    text_c = tuple(min(255, 215 + random.randint(0, 40) + (c - 200) // 6) for c in hue) + (255,)
+    back_c = tuple(int(c * random.uniform(0.45, 0.8)) for c in hue) + (random.randint(150, 235),)
+    d.rounded_rectangle([pad, pad, pad + bl, pad + bh], radius=max(1, int(bh / 6)), fill=back_c)
+    # the icon: a map pin (a round head with a hole, its point, and the
+    # ground under it) in the left part
+    ih = bh * random.uniform(0.86, 0.96)
+    cx, top = pad + random.uniform(0.78, 0.9) * bh, pad + (bh - ih) / 2
+    r = 0.23 * ih
+    hy = top + r + 0.02 * ih
+    d.ellipse([cx - r, hy - r, cx + r, hy + r], fill=text_c)
+    d.polygon([(cx - 0.86 * r, hy + 0.5 * r), (cx + 0.86 * r, hy + 0.5 * r), (cx, top + 0.74 * ih)], fill=text_c)
+    hole = 0.42 * r
+    d.ellipse([cx - hole, hy - hole, cx + hole, hy + hole], fill=back_c[:3] + (255,))
+    gw, gh = 0.4 * ih, 0.07 * ih
+    gy = top + 0.86 * ih
+    d.ellipse([cx - gw, gy - gh, cx + gw, gy + gh], fill=text_c)
     top = f.getbbox("8")[1]
     d.text((pad + INK_LEFT * bh, pad + CAP_TOP * bh - top), text, font=f, fill=text_c)
     corners = [(pad, pad), (pad + bl, pad), (pad + bl, pad + bh), (pad, pad + bh)]
-    return img, corners
+    pin = (cx, pad + bh / 2, 2 * gw, ih)
+    end = (pad + INK_LEFT * bh + tw, pad + CAP_TOP * bh + digit / 2)
+    return img, corners, pin, end
 
 
-def perspective(img, corners):
-    """A gentle random tilt: the picture and where its corners went."""
+def perspective(img, corners, points=()):
+    """A gentle random tilt: the picture and where its corners (and the
+    other points) went."""
     w, h = img.size
     j = lambda: random.uniform(-0.06, 0.06)
     dst = [(0 + j() * w, 0 + j() * h), (w + j() * w, 0 + j() * h), (w + j() * w, h + j() * h), (0 + j() * w, h + j() * h)]
@@ -104,10 +120,10 @@ def perspective(img, corners):
     tilted = img.transform((ow, oh), Image.PERSPECTIVE, tuple(Hm.flatten()[:8]), Image.BICUBIC)
     inv = np.linalg.inv(Hm)
     moved = []
-    for (x, y) in corners:
+    for (x, y) in list(corners) + list(points):
         p = inv @ np.array([x, y, 1.0])
-        moved.append((p[0] / p[2], p[1] / p[2]))
-    return tilted, moved
+        moved.append((float(p[0] / p[2]), float(p[1] / p[2])))
+    return tilted, moved[:len(corners)], moved[len(corners):]
 
 
 def main():
@@ -123,14 +139,16 @@ def main():
         for _ in range(random.choice([1, 1, 1, 2])):
             digit = random.uniform(8, 22) * H / 1440
             text = number()
-            box, corners = signal_box(text, digit)
+            box, corners, pin, end = signal_box(text, digit)
+            points = [pin[:2], end]
             if random.random() < 0.7:
-                box, corners = perspective(box, corners)
+                box, corners, points = perspective(box, corners, points)
             x = random.randint(int(W * 0.25), int(W * 0.7))
             y = random.randint(int(H * 0.2), int(H * 0.7))
             img.paste(box, (x, y), box)
-            # corners as pixel centres (PIL draws a corner at the pixel's edge)
-            boxes.append({"text": text, "corners": [[x + cx - 0.5, y + cy - 0.5] for cx, cy in corners]})
+            # points as pixel centres (PIL draws a corner at the pixel's edge)
+            at = lambda p: [x + p[0] - 0.5, y + p[1] - 0.5]
+            boxes.append({"text": text, "corners": [at(p) for p in corners], "pin": at(points[0]) + [pin[2], pin[3]], "end": at(points[1])})
         if random.random() < 0.3:
             img = img.filter(ImageFilter.GaussianBlur(random.uniform(0.3, 0.9)))
         name = f"s{seed}_{i:03d}.png"

@@ -46,14 +46,24 @@ pub struct ConvLayer {
 
 /// Little-endian reading with IRIS's limits: a size is at most 4096, a text
 /// at most 64 KiB; running out is "cut short".
-struct Bytes<'a> {
+pub(crate) struct Bytes<'a> {
     b: &'a [u8],
     at: usize,
     what: &'static str,
 }
 
 impl<'a> Bytes<'a> {
-    fn take(&mut self, n: usize) -> Result<&'a [u8], ModelError> {
+    /// `what` names the file in errors ("the {what} file is cut short").
+    pub(crate) fn new(b: &'a [u8], what: &'static str) -> Self {
+        Bytes { b, at: 0, what }
+    }
+
+    /// Whether every byte was read.
+    pub(crate) fn at_end(&self) -> bool {
+        self.at == self.b.len()
+    }
+
+    pub(crate) fn take(&mut self, n: usize) -> Result<&'a [u8], ModelError> {
         if self.b.len() - self.at < n {
             return Err(ModelError(format!(
                 "the {} file is cut short or damaged",
@@ -65,15 +75,15 @@ impl<'a> Bytes<'a> {
         Ok(s)
     }
 
-    fn u32(&mut self) -> Result<u32, ModelError> {
+    pub(crate) fn u32(&mut self) -> Result<u32, ModelError> {
         Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
     }
 
-    fn f64(&mut self) -> Result<f64, ModelError> {
+    pub(crate) fn f64(&mut self) -> Result<f64, ModelError> {
         Ok(f64::from_le_bytes(self.take(8)?.try_into().unwrap()))
     }
 
-    fn size(&mut self) -> Result<usize, ModelError> {
+    pub(crate) fn size(&mut self) -> Result<usize, ModelError> {
         let v = self.u32()?;
         if v > 4096 {
             return Err(ModelError(format!("{} file value out of range", self.what)));
@@ -81,7 +91,7 @@ impl<'a> Bytes<'a> {
         Ok(v as usize)
     }
 
-    fn text(&mut self) -> Result<String, ModelError> {
+    pub(crate) fn text(&mut self) -> Result<String, ModelError> {
         let n = self.u32()?;
         if n > 65536 {
             return Err(ModelError(format!("{} file text out of range", self.what)));
@@ -89,7 +99,7 @@ impl<'a> Bytes<'a> {
         Ok(String::from_utf8_lossy(self.take(n as usize)?).into_owned())
     }
 
-    fn floats(&mut self, count: usize) -> Result<Vec<f32>, ModelError> {
+    pub(crate) fn floats(&mut self, count: usize) -> Result<Vec<f32>, ModelError> {
         let n = count
             .checked_mul(4)
             .ok_or_else(|| ModelError(format!("the {} file is cut short or damaged", self.what)))?;
@@ -105,6 +115,14 @@ impl<'a> Bytes<'a> {
 pub const EDGE_HEADS: [&str; 14] = [
     "r1l", "r1r", "r1c", "r2l", "r2r", "r2c", "r3l", "r3r", "r3c", "endl", "endr", "endl_dx",
     "endr_dx", "end_cap",
+];
+
+/// The heads of IRIS 2.4's mining signal finder (finder-MS1): the four
+/// symbols' heat, the symbol's size and centre, whether a number follows
+/// it and where it ends, and the number's end keypoint.
+pub const SIGNAL_HEADS: [&str; 18] = [
+    "heat_pin", "heat_em", "heat_ir", "heat_cs", "log_w", "log_h", "dx", "dy", "has_num",
+    "n_start", "n_end", "n_cap", "theta", "end_dx", "end_dy", "heat_end", "end_ox", "end_oy",
 ];
 
 const KNOWN_CHANNELS: [&str; 5] = ["B", "G", "R", "max", "maxmin"];
@@ -331,18 +349,23 @@ impl FinderFile {
         };
         let hs = &f.heads;
         let rows0 = f.head("rows0");
-        if hs.len() < 5
-            || hs[0] != "heat"
-            || hs[1] != "log_w"
-            || hs[2] != "log_h"
-            || hs[3] != "dx"
-            || hs[4] != "dy"
-            || rows0.is_some_and(|r0| {
-                !(f.head("rows1") == Some(r0 + 1)
-                    && f.head("rows2") == Some(r0 + 2)
-                    && f.head("rows3") == Some(r0 + 3))
-            })
+        let signal = hs.iter().map(String::as_str).eq(SIGNAL_HEADS);
+        if !signal
+            && (hs.len() < 5
+                || hs[0] != "heat"
+                || hs[1] != "log_w"
+                || hs[2] != "log_h"
+                || hs[3] != "dx"
+                || hs[4] != "dy"
+                || rows0.is_some_and(|r0| {
+                    !(f.head("rows1") == Some(r0 + 1)
+                        && f.head("rows2") == Some(r0 + 2)
+                        && f.head("rows3") == Some(r0 + 3))
+                }))
         {
+            return err("finder heads out of range");
+        }
+        if version == 3 && signal {
             return err("finder heads out of range");
         }
         if version == 3 {

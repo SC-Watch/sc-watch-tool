@@ -15,7 +15,8 @@ it - or against OpenCV and IRIS, which it was itself checked against.
 | 1b | IRIS 2.2's reader (`scw_vision::pixel`): its finder and reader networks in 8 bits, the plate read around them | **done** - identical to IRIS 2.2's own C# on every synthetic case, and to IRIS 2.3.0's (the same name reader) on 135 real frames (below); the default `iris` reader, 2.1 a setting away |
 | 2 | The watcher on Windows: capture (with HDR), keys, store, RSI client, audio | **capture, keys, the JSON config files, audio, report flags, sc-watch.db, watchlist.db, the RSI client with its cache and HTTPS, sharing, housekeeping and settings done**; **the watcher done** (the `sc-watch-watcher` program, IRIS reader only: whole sessions identical to watch.py on 122 real frames); **the page's server done** (`sc-watch-ui`: every route identical to ui_server.py, and on the real data) |
 | 2a | The mining overlay (IRIS's), on the phase 1 and 2 pieces | **under way**: plan below; steps 1-5 **done**: the reading logic, the reader and the tracker identical to IRIS's own C#; the live loop, the settings and the pause key; the overlay window on Windows and on Linux (Wayland layer shell, X11); its state on the page |
-| 2b | IRIS 2.3's mining reader (`scw_vision::signal`): two networks, head tracking, the label warped under the box | **done** - identical to IRIS 2.3's own C# on every synthetic case, a whole clip, and 63 real mining frames (below); the watcher's mining overlay |
+| 2b | IRIS 2.3's mining reader (`scw_vision::signal`): two networks, head tracking, the label warped under the box | **done** - identical to IRIS 2.3's own C# on every synthetic case, a whole clip, and 63 real mining frames (below); the watcher's mining overlay; replaced by 2c |
+| 2c | IRIS 2.4's mining reader: the map-pin finder and number reader, the straightened number crop, the tracking and reading rates, the label frozen while the number is lost | **done** - identical to IRIS 2.4's own C# on every synthetic case, a whole clip, and on real frames: 126 searches, 66 number crops and five clips of 991 frames (below); the watcher's mining overlay |
 | 3 | One process and the page | **done**: `sc-watch` runs the watcher and the page in one process - restarts and settings without files, one lookup client, the page told of every commit; identical to watch.py + ui_server.py on real frames |
 | 4 | Linux on Bazzite (KDE): portal capture, evdev, speech-dispatcher, layer-shell overlay | **under way**: keys and joysticks (evdev), speech and tones, the data folder, capture through the screen-cast portal and PipeWire (Wayland, Wine's Wayland driver) and of X11 windows, and a portable Linux build, tested on CI's Ubuntu; HDR and testing on the real PC next |
 | 5 | OCR: chat reads, and the legacy OCR reader for in-game HDR | **under way** (below): step 1 **done** - `scw-ocr`, RapidOCR's answers from the same models under rten (pure Rust); step 2 **done** - the legacy reader (`scw_ocr::legacy`), sc_detector's reads; step 3 **done** - chat reads (`scw_ocr::chat`), chat.py's; step 4 **done** - in the watcher: reader `iris` or `ocr`, the chat key with either; step 5 **done** - the detector sized per use, measured: full reads about five times faster |
@@ -869,8 +870,9 @@ perspective and affine warps (`cv::warp`) to the bit: the block scheme,
 the 5-bit interpolation table, the replicated border. The table and the
 label's words are phase 2a's.
 
-**Held to IRIS's own C#.** `tests/fixtures/iris23_bench` runs IRIS 2.3's
-Core classes, unchanged, under .NET 10. Synthetic scanner frames
+**Held to IRIS's own C#.** `tests/fixtures/iris23_bench` ran IRIS 2.3's
+Core classes, unchanged, under .NET 10 (the bench, its fixtures and the
+2.3 models are in the history up to commit 8d796e7; 2.4 replaced them). Synthetic scanner frames
 (make_signal_frames.py: the box with its icon and a value, tilted and
 tilted, over varied ground, 1080 and 1440 lines), cut to track windows by
 make_signal_fixtures.py:
@@ -935,8 +937,10 @@ stays only for its own parity tests, and its table is shared.
 
 - **Pacing.** While nothing is locked, the tracking boundary is grabbed 8
   times a second; once locked, MiningWorker.Prepare's window round where
-  the box is led on to, at `mining_rate` a second (60; 0 for every frame,
-  as IRIS). A grab that finds no new frame (Desktop Duplication between
+  the box is led on to, at IRIS 2.4's TrackMaxHz a second (`mining_cpu`:
+  40, 60 or 90; at least LockHz, 12), read at most ReadHz times (20, 30,
+  40) - IRIS's mining worker ticks at the same rate. A grab that finds no
+  new frame (Desktop Duplication between
   the game's frames) is tried again 3 ms later, for an interval; a still
   screen then goes back to the usual rate. The idle loop sleeps only until
   the next grab is due.
@@ -956,8 +960,11 @@ stays only for its own parity tests, and its table is shared.
   game's folder is never found from its running process (IRIS opens
   StarCitizen.exe's process to read its path): sc-watch only reads the
   screen and never opens or inspects the game (user, 2026-12-13).
-- **New settings**: `mining_rate`, `mining_boundary_top`, `_bottom` and
-  `_width` (IRIS's mining_boundary_*_px, fitted as AppSettingsToml does),
+- **New settings**: `mining_cpu` (IRIS 2.4's cpu_usage: normal, high,
+  ultra; it replaced 2.3's `mining_rate`, the grabs a second while
+  locked), `mining_boundary_top`, `_bottom` and `_width` (IRIS's
+  mining_boundary_*_px, fitted as AppSettingsToml does; 400, 600 and 440,
+  IRIS 2.4's settings.txt),
   `mining_fov`, `mining_game_folder`; `mining_label_size` is IRIS's label
   zoom, 100 to 200 %.
 - **Not IRIS, on purpose**: the label stays `mining_label_hold` seconds
@@ -969,6 +976,131 @@ stays only for its own parity tests, and its table is shared.
 
 SC-Watch/sc-watch-mining-overlay is the same overlay on its own, its
 `scw-*` crates copied from these.
+
+## IRIS 2.4's mining reader (phase 2c)
+
+IRIS 2.4.0 (2026-12-20) replaced 2.3's mining networks and much of the
+logic round them; the name finder and reader are unchanged. Nameplate
+bracket timing changed too (how long a lost plate's bracket is kept), but
+sc-watch draws no brackets, so there is nothing to port there; nor for its
+Windows capture-method changes, its training-crop collection (MiningCropRule,
+KeepCrop, LossCapture: diagnostics builds only) or its app panels.
+
+- **The finder** (finder-MS1.bin, 107 KB, on 2.2's 8-bit code) gives, per
+  8 x 8 cell of the capture (halved only in windows 4320 lines tall or
+  more), a heat for each
+  of four symbols - the map pin in front of a signal's number and the EM,
+  IR and CS badges - the symbol's size and place, how likely a number
+  follows it, the number's start, end, cap height and angle, and a heat of
+  its own for where numbers end.
+- **The number's end** (NumberEnd): the strongest end keypoint along the
+  symbol's row before the next symbol on it, at EndTau, then at
+  EndSecondTau; else the finder's own guess.
+- **The crop** (NumberCrop): the number's band from the pin to its end,
+  scaled to 16-pixel digits (at most 3 times), and straightened by the
+  HUD's perspective (HudView.Rectify) when it turns or slants 5 degrees or
+  more; two position channels (row and column) go in beside B, G and R.
+- **The reader** (reader-MN1.bin, 4.4 MB, its own 8-bit code: a CNN with
+  pooling, an attention row, dilated convolutions along the row) reads 16
+  tokens - the digits, the comma, PIN, IR, EM, CS - greedily; the number is
+  the digits and commas after the first PIN, a value needing every digit
+  1.5 nats sure and at most 7 of them.
+- **The box** (PinBox) is drawn from the pin, and the label's colours are
+  taken from the ink between the pin and the number's end.
+- **Search** (ScanWorker.SearchMining): the pins likely to hold a number
+  and big enough, read strongest first - one of them, two once the area is
+  a fifth of the window, three from half - until one's number is in the
+  table (MiningLabelState.IsNumber); the lock needs that.
+- **Locked** (MiningWorker): looked at at most TrackMaxHz times a second
+  and read at most ReadHz times (TrackingSchedule: a tick may be 15 % of a
+  period early, and a gap is not caught up), by IRIS's CPU usage - normal
+  40 and 20, high 60 and 30, ultra 90 and 40.
+- **The label** freezes (LabelFreeze) where it is once no number has been
+  read for 200 ms, or the box not seen for 100 ms, until a number is read
+  again; its place (LabelPlace) is held inside a 3-pixel dead band, eased
+  over 100 ms to the median of the last looks when it moves slowly, and
+  followed with a lead when it moves fast; its size is held at the median
+  of the last 9 looks, not their mean.
+
+**The port** (`scw_vision::signal`): `finder.rs` (MiningFinder),
+`net.rs` (MiningReaderFile and MiningReaderQuant), `crop.rs` (NumberCrop,
+NumberEnd, PinBox), `boxread.rs` (MiningBoxReader's tokens, number,
+value and colours), `reader.rs` (MiningSignalReader's Search, Track,
+Choose and Pick), `tracker.rs` (ScanWorker.SearchMining, MiningWorker and
+TrackingSchedule), `place.rs`, `state.rs` (LabelFreeze),
+`pose.rs` (HudView.RowDirection, TurnSlant, Rectify; the size median) and
+`corners.rs`. BoxInk, MiningLabelWarp, LabelColours, HudFov and the
+field of view are unchanged from 2.3. `MiningTracker::look` holds what
+MiningWorker writes to its trace beside the read.
+
+**Held to IRIS's own C#.** `tests/fixtures/iris24_bench` runs IRIS 2.4's
+Core classes, unchanged, under .NET 10. The synthetic frames
+(make_signal_frames.py) now draw a map pin before the value; the crops and
+looks are cut by make_signal_fixtures.py:
+
+| | cases | identical |
+|---|---|---|
+| finder symbols (score, cell, pin, kind, has-number, end) and number-end peaks at tau 0.05 | 1,460 symbols and 764 ends in 228 looks | to the bit |
+| searches (as many reads as the area allows, the lock rule), tracked looks (expected, a little off, far, found but not read), at IRIS's tau 0.15 and at 0.05 | 228 x 2 (183 boxes, 146 read, 31 locked) | to the bit, with the last number crop's SHA-1 |
+| number crops from a given pin and end: the plan, the cut, MN1's logits (SHA-1), the tokens, number and value, the colours | 152 (110 straightened, 103 values) | to the bit |
+| BoxInk runs | 1,102 looks, 370 refined | to the bit |
+| pose, place (stopped now and then), HUD perspective, MiningBoxAt and MiningPlaceAt | 4 runs x 100 steps | to the bit |
+| HudView: box, row direction, turn and slant, Rectify | 80 | to the bit |
+| NumberCrop.Plan; NumberEnd | 120; 100 | to the bit |
+| PinBox, Choose and Pick | 80 | to the bit |
+| the token rules | 150 | yes |
+| LabelColours; MiningLabelState with LabelFreeze; TrackingSchedule | 3 x 40; 6 x 80; 200 | yes |
+| MiningLabelWarp's quad and drawn pixels | 12 | to the bit (SHA-1) |
+| a clip through ScanWorker's search and MiningWorker against `MiningTracker`: found, followed, its value changed, gone, found again (make_signal_sequence.py) | 40 frames: the area captured, the search, MiningWorker's trace line, the lock | to the bit |
+
+In CI, `tests/signal_golden.rs`; `tests/signal_models.rs` loads the
+shipped files.
+
+**On real frames (2026-12-21): identical.** With SCW_PARITY_DATA,
+`iris24/looks.txt` searches the 63 frames of `mining/frames` in IRIS's
+default tracking boundary (440 x 200, 400 down, at 1440 lines; 33 found,
+33 read, 24 locked) and `looks_wide.txt` in the middle half of the window
+(63 found, 62 read); `crops.txt` cuts and reads 66 numbers from pins and
+ends the finder gave (25 straightened, 31 values); and `track/*.txt` are
+mining/track's five clips (steady, switch, flicker, natural, moving: 991
+frames, 80 ms apart) through the search and MiningWorker. Every look,
+crop, trace line and lock matches to the bit
+(`real_frames_searched_as_iris_searches`,
+`real_numbers_cut_and_read_as_iris_reads_them`,
+`tracker_follows_real_clips_as_iris_does`). To make the answers again,
+with B as below, in SCW_PARITY_DATA:
+
+```
+$B looks iris24/looks.txt iris24/looks.jsonl
+$B looks iris24/looks_wide.txt iris24/looks_wide.jsonl
+$B crops iris24/crops.txt iris24/crops.jsonl
+for s in steady switch flicker natural moving; do $B track iris24/track/$s.txt iris24/track/out/$s.jsonl CROPS/$s; done
+```
+
+To make the fixtures again (F = crates/scw-vision/tests/fixtures):
+
+```
+python3 $F/make_signal_frames.py FRAMES 8 3 2560 1440    # and 8 4, 8 5; 6 7 1920 1080
+python3 $F/make_signal_fixtures.py FRAMES $F/signal 11
+dotnet build -c Release -p:IrisCore=/path/to/IRIS/Core/Iris.Core.csproj $F/iris24_bench
+B="dotnet $F/iris24_bench/bin/Release/net10.0/IrisBench.dll"
+$B looks $F/signal/looks.txt $F/signal/out/looks.jsonl
+$B looks $F/signal/looks.txt $F/signal/out/looks_low.jsonl 0.05
+$B crops $F/signal/crops.txt $F/signal/out/crops.jsonl
+$B ink $F/signal/ink.txt $F/signal/out/ink.jsonl
+$B units $F/signal/out/units.json
+python3 $F/make_signal_sequence.py CLIP 1
+$B track CLIP/sequence.txt $F/signal/out/track.jsonl $F/signal/track
+cp CLIP/sequence.txt $F/signal/track/
+```
+
+`examples/profile_signal.rs` times the clip (on a cloud core at
+1920x1080: a search 6 ms, a tracked look 1.2 ms, a look and a read 10 ms;
+at IRIS's normal rates a locked signal costs about a quarter of one core).
+
+In the watcher: `mining_cpu` (above), the boundary 440 px wide by
+default, and the lock's search, its rank among the reads, in the session
+log's "mining" event.
 
 ## One process (phase 3)
 
@@ -1457,7 +1589,8 @@ What the folder holds:
 | `iris-detect/` | `frames.txt` (one PNG frame per line; relative paths from this folder) and `out/` - IRIS's own finder output, the bench harness's `det_{whole,app}_{dump,read}.json` | `tests/iris_detect_golden.rs` |
 | `iris-detect/bandjoin/` | the same two for the bench with IRIS 2.1's BandJoin patched in and on (`IRIS_BANDJOIN=1`), on 304 frames | `tests/iris_detect_golden.rs` (`iris_reference_line_join`) |
 | `iris22/out/` | IRIS 2.2's own reads of the `iris-detect/frames.txt` frames: the iris22_bench's `frames` output, `<n>.whole.json` and `<n>.iris.json` | `tests/pixel_golden.rs` (`real_frames_read_as_iris_reads_them`) |
-| `iris23/` | `looks.txt` (the `mining/frames` frames with IRIS's tracking boundary) and IRIS 2.3's looks of them, `looks.jsonl` and `looks_low.jsonl` (tau 0.1): the iris23_bench's `looks` output | `tests/signal_golden.rs` (`real_frames_searched_as_iris_searches`) |
+| `iris23/` | IRIS 2.3's looks of the `mining/frames` frames: read by no test since 2.4 replaced the reader | - |
+| `iris24/` | `looks.txt`, `looks_wide.txt` (the `mining/frames` frames, IRIS's tracking boundary and the middle half), `crops.txt` (pins and ends on them) and `track/*.txt` (mining/track's clips), with IRIS 2.4's answers: the iris24_bench's `looks`, `crops` and `track` output (`track/out/`) | `tests/signal_golden.rs` (`real_*`, `tracker_follows_real_clips_as_iris_does`) |
 | `replay/` | `*.json`: `reference.py --frames-list iris-detect/frames.txt [options]` output, one file per configuration | `crates/scw-replay/tests/replay_reference.rs` |
 
 ```

@@ -1,0 +1,42 @@
+{
+ "file": "finder-MS1.bin",
+ "windows": 1000,
+ "note": "W24-6-s1's q8.json (run 20261219-finder-end) unchanged: plain maximum of each layer's output over the pool's first 1,000 windows, through the folded float network after ReLU and the residual add; the last layer (heads) is not requantised and needs no clip",
+ "layers": [
+  {
+   "index": 0,
+   "layer": "stem0",
+   "max": 11.943305015563965
+  },
+  {
+   "index": 1,
+   "layer": "stem1",
+   "max": 34.23210906982422
+  },
+  {
+   "index": 2,
+   "layer": "stem2",
+   "max": 1.98139488697052
+  },
+  {
+   "index": 3,
+   "layer": "ctx0",
+   "max": 7.456773281097412
+  },
+  {
+   "index": 4,
+   "layer": "ctx1",
+   "max": 13.685044288635254
+  },
+  {
+   "index": 5,
+   "layer": "ctx2",
+   "max": 20.663604736328125
+  },
+  {
+   "index": 6,
+   "layer": "ctx3",
+   "max": 20.663604736328125
+  }
+ ]
+}

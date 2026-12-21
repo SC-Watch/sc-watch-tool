@@ -52,38 +52,51 @@ impl MiningState {
         }
     }
 
+    /// MiningState.Placed: the label has a place and a time for it.
+    pub fn placed(&self) -> bool {
+        self.place_x.is_finite() && self.place_y.is_finite() && self.corners_ms.is_finite()
+    }
+
     /// IndexModel.MiningBoxAt: the box at `now_ms`, moved to the label's
-    /// place and led on by its speed (at most LabelLeadMaxMs ahead and
-    /// LabelLeadMaxLines digit heights).
+    /// place led on by its speed ([`Self::place_at`]).
     pub fn box_at(&self, now_ms: f64, s: &MiningSettings) -> BoxCorners {
         let smoothed = self.corners.centre();
-        if !self.place_x.is_finite() || !self.place_y.is_finite() || !self.corners_ms.is_finite() {
+        if !self.placed() {
             return self.corners;
         }
-        let ahead = super::clamp(now_ms - self.corners_ms, 0.0, s.label_lead_max_ms);
-        let (mut lx, mut ly) = (self.velocity_x * ahead, self.velocity_y * ahead);
-        let cap = s.label_lead_max_lines * self.digit_height.max(1.0);
-        let length = (lx * lx + ly * ly).sqrt();
-        if length > cap {
-            lx *= cap / length;
-            ly *= cap / length;
-        }
-        let dx = self.place_x + lx - smoothed.x;
-        let dy = self.place_y + ly - smoothed.y;
+        let (x, y) = self.place_at(now_ms, s);
+        let dx = x - smoothed.x;
+        let dy = y - smoothed.y;
         if !dx.is_finite() || !dy.is_finite() || (dx == 0.0 && dy == 0.0) {
             self.corners
         } else {
             self.corners.offset(dx, dy)
         }
     }
+
+    /// IndexModel.MiningPlaceAt: the label's place at `now_ms`, led on by
+    /// its speed (at most LabelLeadMaxMs ahead and LabelLeadMaxLines digit
+    /// heights).
+    pub fn place_at(&self, now_ms: f64, s: &MiningSettings) -> (f64, f64) {
+        let ahead = super::clamp(now_ms - self.corners_ms, 0.0, s.label_lead_max_ms);
+        let (mut lx, mut ly) = (self.velocity_x * ahead, self.velocity_y * ahead);
+        let cap = s.label_lead_max_lines * super::max(1.0, self.digit_height);
+        let length = (lx * lx + ly * ly).sqrt();
+        if length > cap {
+            lx *= cap / length;
+            ly *= cap / length;
+        }
+        (self.place_x + lx, self.place_y + ly)
+    }
 }
 
 /// MiningLabelState: the value shown, changed only by reads sure enough,
-/// cleared when the number goes, ended when the box goes.
+/// cleared when the number goes, ended when no number has been read for
+/// HoldMs.
 #[derive(Clone, Debug)]
 pub struct MiningLabelState {
     settings: MiningSettings,
-    last_seen_ms: f64,
+    last_number_ms: f64,
     last_value_ms: f64,
     pending: Option<i32>,
     pending_count: u32,
@@ -101,7 +114,7 @@ impl MiningLabelState {
     ) -> Self {
         Self {
             settings: settings.clone(),
-            last_seen_ms: locked_ms,
+            last_number_ms: locked_ms,
             last_value_ms: locked_ms,
             pending: None,
             pending_count: 0,
@@ -109,6 +122,20 @@ impl MiningLabelState {
             label,
             ended: false,
         }
+    }
+
+    /// When a scanner's number was last read.
+    pub fn last_number_ms(&self) -> f64 {
+        self.last_number_ms
+    }
+
+    /// MiningLabelState.IsNumber: a read of a number the scanner could
+    /// show (at least the table's least signal).
+    pub fn is_number(read: &SignalRead, table: &MiningTable) -> bool {
+        read.state == SignalState::Signal
+            && read
+                .value
+                .is_some_and(|v| table.min_signal > 0 && v >= table.min_signal)
     }
 
     /// MiningLabelState.Apply: true when what the label shows changed.
@@ -119,9 +146,11 @@ impl MiningLabelState {
         let mut changed = false;
         match (read.state, read.value) {
             (SignalState::Signal, Some(value)) => {
-                self.last_seen_ms = self.last_seen_ms.max(frame_ms);
+                if Self::is_number(read, table) {
+                    self.last_number_ms = super::max(self.last_number_ms, frame_ms);
+                }
                 if Some(value) == self.value {
-                    self.last_value_ms = self.last_value_ms.max(frame_ms);
+                    self.last_value_ms = super::max(self.last_value_ms, frame_ms);
                     self.pending = None;
                 } else {
                     let label = table.lookup(value);
@@ -148,18 +177,14 @@ impl MiningLabelState {
                     }
                 }
             }
-            (SignalState::Unreadable, _) => {
-                self.last_seen_ms = self.last_seen_ms.max(frame_ms);
-            }
-            _ => {
-                self.pending = None;
-                if frame_ms - self.last_seen_ms >= self.settings.hold_ms {
-                    self.ended = true;
-                    self.value = None;
-                    self.label = None;
-                    return true;
-                }
-            }
+            (SignalState::None, _) => self.pending = None,
+            _ => {}
+        }
+        if frame_ms - self.last_number_ms >= self.settings.hold_ms {
+            self.ended = true;
+            self.value = None;
+            self.label = None;
+            return true;
         }
         if self.value.is_some() && frame_ms - self.last_value_ms >= self.settings.hold_ms {
             changed |= self.show(None, None);
@@ -172,6 +197,53 @@ impl MiningLabelState {
         self.value = value;
         self.label = label;
         changed
+    }
+}
+
+/// LabelFreeze: whether the label stops where it is - when no number has
+/// been read for LabelNumberLostMs, or the box has not been found for
+/// LabelBoxLostMs - until a number is read again.
+#[derive(Clone, Debug)]
+pub struct LabelFreeze {
+    number_lost_ms: f64,
+    box_lost_ms: f64,
+    last_found_ms: f64,
+    pub frozen: bool,
+}
+
+impl LabelFreeze {
+    pub fn new(settings: &MiningSettings) -> Self {
+        Self {
+            number_lost_ms: settings.label_number_lost_ms,
+            box_lost_ms: settings.label_box_lost_ms,
+            last_found_ms: f64::NAN,
+            frozen: false,
+        }
+    }
+
+    pub fn start(&mut self, locked_ms: f64) {
+        self.last_found_ms = locked_ms;
+        self.frozen = false;
+    }
+
+    /// LabelFreeze.Look: whether the label is frozen after this look.
+    pub fn look(&mut self, frame_ms: f64, found: bool, number: bool, last_number_ms: f64) -> bool {
+        if found {
+            self.last_found_ms = if self.last_found_ms.is_nan() {
+                frame_ms
+            } else {
+                super::max(self.last_found_ms, frame_ms)
+            };
+        }
+        if number {
+            self.frozen = false;
+        } else if !self.frozen
+            && (frame_ms - last_number_ms >= self.number_lost_ms
+                || (!found && frame_ms - self.last_found_ms >= self.box_lost_ms))
+        {
+            self.frozen = true;
+        }
+        self.frozen
     }
 }
 

@@ -1,4 +1,4 @@
-//! How long IRIS 2.3's mining tracker takes a look: the clip of
+//! How long IRIS 2.4's mining tracker takes a look: the clip of
 //! tests/fixtures/signal/track run through MiningTracker many times, the
 //! searches, the tracked looks and the reads timed apart.
 //!
@@ -31,14 +31,14 @@ fn main() {
         .and_then(|a| a.parse().ok())
         .unwrap_or(20);
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let models_dir = root.join("../../models/iris-2.3");
+    let models_dir = root.join("../../models/iris-2.4");
     let file = |n: &str| std::fs::read(models_dir.join(n)).unwrap();
     let text = |n: &str| std::fs::read_to_string(models_dir.join(n)).unwrap();
     let m = MiningModels::load(
-        &file("finder-MF1.bin"),
-        &text("finder-MF1-calib.json"),
-        &file("reader-MB3-mining.bin"),
-        &text("reader-MB3-mining-calib.json"),
+        &file("finder-MS1.bin"),
+        &text("finder-MS1-calib.json"),
+        &file("reader-MN1.bin"),
+        &text("reader-MN1-calib.json"),
     )
     .unwrap();
     let dir = root.join("tests/fixtures/signal/track");
@@ -57,18 +57,16 @@ fn main() {
     let crops: Vec<Image<u8>> = (0..ms.len())
         .map(|n| read_bgr(&dir.join(format!("track_{n:03}.png"))))
         .collect();
-    let settings = MiningSettings {
-        finder_tau: 0.1,
-        ..MiningSettings::default()
-    };
+    let settings = MiningSettings::default();
     let (mut search, mut track, mut read) = (Vec::new(), Vec::new(), Vec::new());
+    let mut skipped = 0;
     for _ in 0..rounds {
         let mut t = MiningTracker::new(settings.clone(), &m, MiningTable::embedded());
         let mut latest = f64::NEG_INFINITY;
         for (n, crop) in crops.iter().enumerate() {
             let area = t.wanted(ww, wh, latest, interval);
             let started = Instant::now();
-            let event = t.feed(crop, area, ww, wh, ms[n], ms[n]);
+            let event = t.feed(crop, area, ww, wh, ms[n], ms[n] + 5.0);
             let took = started.elapsed().as_secs_f64() * 1000.0;
             latest = ms[n];
             match event {
@@ -80,6 +78,7 @@ fn main() {
                         track.push(took)
                     }
                 }
+                MiningEvent::Skipped => skipped += 1,
             }
         }
     }
@@ -105,4 +104,5 @@ fn main() {
     say("search (boundary area)", &mut search);
     say("tracked look, no read", &mut track);
     say("tracked look and read", &mut read);
+    println!("{skipped} frames skipped by the tracking rate");
 }

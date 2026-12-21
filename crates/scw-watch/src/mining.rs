@@ -1,9 +1,11 @@
 //! The mining overlay in the watcher (PORT.md, "The mining overlay"):
-//! IRIS 2.3's mining tracker (scw_vision::signal - ScanWorker's search and
+//! IRIS 2.4's mining tracker (scw_vision::signal - ScanWorker's search and
 //! MiningWorker) given a turn when the session is idle or has a frame,
 //! reading only the part of the screen it asks for - its tracking boundary
 //! a few times a second while nothing is locked, a window round the box at
-//! the tracking rate once it is - and its label drawn under the box, tilted
+//! the tracking rate once it is (IRIS's CPU usage: how often the box is
+//! followed, and how often its number is read) - and its label drawn under
+//! the box, tilted
 //! as the HUD tilts it (OverlayPainter.MiningSprite and
 //! BracketRenderer.PresentLabel), in a click-through window (scw_overlay);
 //! or, where there is no window yet, said in the console.
@@ -23,7 +25,7 @@ use scw_vision::mining::table::{EMBEDDED_TEXT, MiningTable};
 use scw_vision::signal::tracker::MiningEvent;
 use scw_vision::signal::warp::{self, LabelSnap, LabelSprite};
 use scw_vision::signal::{
-    BoxCorners, MiningBoundary, MiningLabel, MiningModels, MiningSettings, MiningTracker,
+    BoxCorners, CpuUsage, MiningBoundary, MiningLabel, MiningModels, MiningSettings, MiningTracker,
 };
 use scw_vision::{Image, Rect};
 
@@ -33,12 +35,13 @@ use crate::sinks::Console;
 /// A table file larger than this is not read (IRIS's limit).
 const TABLE_MAX_BYTES: u64 = 1024 * 1024;
 
-/// IRIS 2.3's mining networks (models/iris-2.3, GPL-3.0), built in.
-const FINDER: &[u8] = include_bytes!("../../../models/iris-2.3/finder-MF1.bin");
-const FINDER_CALIBRATION: &str = include_str!("../../../models/iris-2.3/finder-MF1-calib.json");
-const READER: &[u8] = include_bytes!("../../../models/iris-2.3/reader-MB3-mining.bin");
-const READER_CALIBRATION: &str =
-    include_str!("../../../models/iris-2.3/reader-MB3-mining-calib.json");
+/// IRIS 2.4's mining networks (models/iris-2.4, GPL-3.0), built in: MS1
+/// finds the signals' map pins and where their numbers end, MN1 reads the
+/// numbers.
+const FINDER: &[u8] = include_bytes!("../../../models/iris-2.4/finder-MS1.bin");
+const FINDER_CALIBRATION: &str = include_str!("../../../models/iris-2.4/finder-MS1-calib.json");
+const READER: &[u8] = include_bytes!("../../../models/iris-2.4/reader-MN1.bin");
+const READER_CALIBRATION: &str = include_str!("../../../models/iris-2.4/reader-MN1-calib.json");
 
 /// The networks built in.
 pub fn models() -> Result<MiningModels, String> {
@@ -299,8 +302,6 @@ pub struct MiningRun {
     next_at: f64,
     /// When the grabs began to find no new frame.
     missed_since: Option<f64>,
-    /// Locked reads a second; 0 for every new frame.
-    pub track_hz: f64,
     /// The captured screen's size, once known.
     pub size: Option<(i32, i32)>,
     table_path: PathBuf,
@@ -346,7 +347,6 @@ impl MiningRun {
             active: true,
             next_at: f64::NEG_INFINITY,
             missed_since: None,
-            track_hz: 60.0,
             size: None,
             table_path,
             table_stamp: None,
@@ -364,6 +364,15 @@ impl MiningRun {
 
     pub fn describe(&self) -> String {
         self.view.describe()
+    }
+
+    /// IRIS's CPU usage: how often a locked signal is looked at (and so
+    /// grabbed) and read.
+    pub fn set_cpu(&mut self, usage: CpuUsage) {
+        let s = self.tracker.settings();
+        let (track, read) = (s.track_max_hz(usage), s.read_max_hz(usage));
+        self.tracker.track_max_hz = track;
+        self.tracker.read_hz = read;
     }
 
     /// The tracking boundary (IRIS's mining_boundary_*_px).
@@ -454,12 +463,14 @@ impl MiningRun {
     }
 
     /// The time between grabs: the search's while nothing is locked, the
-    /// tracking rate's once something is (0: every new frame).
+    /// tracking rate's once something is (IRIS's mining worker ticks at
+    /// TrackMaxHz, at least LockHz; 0: every new frame).
     fn interval(&self) -> f64 {
+        let track = self.tracker.track_max_hz;
         if self.tracker.locked().is_none() {
             1.0 / SEARCH_HZ
-        } else if self.track_hz > 0.0 {
-            1.0 / self.track_hz
+        } else if track > 0.0 {
+            1.0 / track.max(self.tracker.settings().lock_hz)
         } else {
             0.0
         }
@@ -740,7 +751,7 @@ mod tests {
         // IRIS's boundary on a blank 1440p screen: nothing found, nothing
         // shown.
         let r = run.wanted(2560, 1440, 0.0);
-        assert_eq!(r, Rect::new(1130, 400, 300, 200));
+        assert_eq!(r, Rect::new(1060, 400, 440, 200));
         let mut crop = Image::new(r.w as usize, r.h as usize, 3);
         let (event, label) = run.feed(&mut crop, r, 2560, 1440, 0.0);
         assert!(matches!(event, MiningEvent::Searching(_)), "{event:?}");

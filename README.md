@@ -10,6 +10,18 @@ Windows and Linux.
 
 ---
 
+## Coming in the next release
+
+**IRIS 2.4's mining reader.** The mining overlay now reads the scanner
+with the two networks [IRIS](https://github.com/Niteb1rd/IRIS) 2.4.0
+ships: one finds each signal's map pin and where its number ends, one
+reads the number, straightened where the HUD tilts. It follows the signal
+up to 40 times a second and reads it up to 20 times, as IRIS does at its
+normal CPU use; **Mining CPU use** (`high`, `ultra`) asks for more. While
+the number is lost the label stays where it was instead of chasing a
+wrong box. **Mining reads a second** is gone, and the search area is 440
+px wide by default, as IRIS's.
+
 ## New in 0.4.1
 
 **Linux: runs on more systems.** 0.4.0's Linux programs needed glibc 2.43
@@ -832,8 +844,8 @@ See [The mining overlay](#the-mining-overlay) for what it does.
 | **Mining overlay key** | `off` | Each press pauses the overlay or carries on, and says so. `off`: it runs all the time. |
 | **Keep the last label** | `10 s` | How long the label stays after the game drops its signal number. `0` takes it down with the number. |
 | **Mining label size** | `150 %` | The label's letters, as a share of the signal's own digit height. |
-| **Mining reads a second** | `60` | Once a signal is found, how often it is read and the label moved. `30` is half the work. `0` reads every frame. |
-| **Mining search: top / bottom / width** *(adv)* | `400 / 600 / 300 px` | Where on the screen the signal is looked for while none is found, in pixels of a 1440-line screen (scaled to yours). |
+| **Mining CPU use** | `normal` | Once a signal is found, how often it is followed and its number read, as IRIS's CPU usage: `normal` up to 40 and 20 times a second, `high` 60 and 30, `ultra` 90 and 40. |
+| **Mining search: top / bottom / width** *(adv)* | `400 / 600 / 440 px` | Where on the screen the signal is looked for while none is found, in pixels of a 1440-line screen (scaled to yours). |
 | **Game field of view** *(adv)* | `auto` | Tilts the label as the game tilts its HUD. `auto` reads it from the game's settings file (see **Game folder**); or give it in degrees. |
 | **Game folder** *(adv)* | empty | The game's folder (the one with `Bin64` and `user` in it), when the game is not in the launcher's default folder - for its field of view. sc-watch never looks at the running game itself. |
 
@@ -955,7 +967,7 @@ worse. Widen **Focused box size** if your targets sit off-centre.
 Off until you turn it on (**Settings → Mining overlay**). Scan a rock in game
 and a label just under the scanner's signal says what it is - the rock and how
 many, "Hephaestanite 4x" - from IRIS's table of signals (your copy is
-`mining.txt` in the data folder). It reads the signal with IRIS 2.3.0's two
+`mining.txt` in the data folder). It reads the signal with IRIS 2.4.0's two
 networks and follows it as your head turns, tilted as the HUD is.
 
 It is a click-through window above the game, so the game must be borderless
@@ -1313,7 +1325,7 @@ Third-party components keep their own licences, all compatible with GPL-3.0
 and listed with full texts in `licenses/third-party.html` in the download.
 All are permissive but one: [IRIS](https://github.com/Niteb1rd/IRIS) by
 Niteb1rd - the nameplate finders and name readers (2.0's letter reader and
-2.2.0's two networks), the mining reader (2.3.0's two networks) and their
+2.2.0's two networks), the mining reader (2.4.0's two networks) and their
 models - is GPL-3.0 like this project, ported from C# to Rust, and the word
 list of labels that are not players is taken in part from it. The OCR models
 are PaddleOCR's PP-OCRv3 (Apache-2.0).

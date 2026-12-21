@@ -66,9 +66,9 @@ impl FinderCandidate {
 /// picture size.
 pub struct FinderModel {
     pub file: FinderFile,
-    layers: Vec<Layer>,
-    zero_point: u8,
-    scales: Vec<f32>,
+    pub(crate) layers: Vec<Layer>,
+    pub(crate) zero_point: u8,
+    pub(crate) scales: Vec<f32>,
 }
 
 impl FinderModel {
@@ -276,8 +276,7 @@ impl PlateFinder {
     }
 
     /// The network on a picture of this size, its heads left in [`Self::head`]
-    /// for whoever reads them (the plates here, IRIS 2.3's mining finder the
-    /// signal's box).
+    /// for whoever reads them.
     pub fn run_net(&mut self, image: &Image<u8>) {
         assert!(
             image.width == self.width

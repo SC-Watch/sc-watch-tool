@@ -29,7 +29,7 @@ pub mod files;
 pub mod finder;
 pub mod frame;
 pub mod path;
-mod quant;
+pub(crate) mod quant;
 pub mod reader;
 
 use std::sync::Arc;

@@ -18,15 +18,28 @@ fn the_shipped_mining_models_load() {
     );
     let r = &m.reader.file;
     eprintln!(
-        "reader {} charset {:?} height {} base {} above {} below {} side {} scale {} multiple {}",
+        "reader {} scale {} zero {} layers {} attention {}",
         r.design,
-        r.charset.iter().collect::<String>(),
-        r.height,
-        r.base_height,
-        r.above,
-        r.below,
-        r.side,
-        r.scale,
-        r.width_multiple
+        r.in_scale,
+        r.zero_point,
+        r.layers.len(),
+        r.attention
     );
+    for l in &r.layers {
+        eprintln!(
+            "  {} {}x{} {}x{} pad {},{} dil {} relu {} residual {} pool {}x{}",
+            l.name,
+            l.o,
+            l.i,
+            l.kh,
+            l.kw,
+            l.pad_y,
+            l.pad_x,
+            l.dil_x,
+            l.relu,
+            l.residual,
+            l.pool_h,
+            l.pool_w
+        );
+    }
 }
