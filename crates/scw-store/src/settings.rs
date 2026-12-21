@@ -34,7 +34,7 @@ pub const RUST_ONLY: &[&str] = &[
     "mining_key",
     "mining_label_hold",
     "mining_label_size",
-    "mining_rate",
+    "mining_cpu",
     "mining_boundary_top",
     "mining_boundary_bottom",
     "mining_boundary_width",
@@ -373,6 +373,16 @@ pub enum Mining {
     On,
 }
 
+/// IRIS 2.4's CPU usage for the mining overlay: how often a locked signal
+/// is followed and read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MiningCpu {
+    Normal,
+    High,
+    Ultra,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RsiSource {
@@ -469,7 +479,7 @@ pub struct Settings {
     pub mining_key: String,
     pub mining_label_hold: f64,
     pub mining_label_size: i64,
-    pub mining_rate: i64,
+    pub mining_cpu: MiningCpu,
     pub mining_boundary_top: i64,
     pub mining_boundary_bottom: i64,
     pub mining_boundary_width: i64,

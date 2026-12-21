@@ -76,3 +76,6 @@ dist-licenses.html
 # The IRIS 2.2 reference bench's .NET build output (PORT.md)
 crates/scw-vision/tests/fixtures/iris22_bench/bin/
 crates/scw-vision/tests/fixtures/iris22_bench/obj/
+# and the IRIS 2.4 mining bench's
+crates/scw-vision/tests/fixtures/iris24_bench/bin/
+crates/scw-vision/tests/fixtures/iris24_bench/obj/

@@ -1,12 +1,12 @@
 <!--
-  The IRIS 2.3 mining reference bench (Program.cs). It builds against IRIS's own
-  Core project, unchanged: point IrisCore at a checkout of IRIS v2.3.0.
+  The IRIS 2.4 mining reference bench (Program.cs). It builds against IRIS's own
+  Core project, unchanged: point IrisCore at a checkout of IRIS v2.4.0.
 
     dotnet build -c Release -p:IrisCore=/path/to/IRIS/Core/Iris.Core.csproj
 
   IRIS itself pins OpenCvSharp 4.11; on Linux the bench takes 4.13, whose
   native library needs nothing a current distribution lacks. The calls the
-  mining reader makes (area resize, perspective and affine warps, grey)
+  mining reader makes (linear resize, perspective and affine warps, grey)
   run the same code in both.
 -->
 <Project Sdk="Microsoft.NET.Sdk">

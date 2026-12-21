@@ -58,7 +58,7 @@ THE MINING OVERLAY (off until you turn it on)
 
   Settings > Mining overlay > on, and a key to pause it if you like. Scan a
   rock in game and a label under the signal says what it is, e.g.
-  "Hephaestanite 4x". It reads the signal with IRIS 2.3.0's networks and
+  "Hephaestanite 4x". It reads the signal with IRIS 2.4.0's networks and
   keeps the label under it as your head turns. The game must be borderless
   windowed, not exclusive fullscreen.
 

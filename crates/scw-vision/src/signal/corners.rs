@@ -21,6 +21,15 @@ impl Point2d {
     }
 }
 
+fn unit(x: f64, y: f64) -> (f64, f64) {
+    let length = (x * x + y * y).sqrt();
+    if length > 0.0 {
+        (x / length, y / length)
+    } else {
+        (0.0, 0.0)
+    }
+}
+
 pub(crate) fn distance(a: Point2d, b: Point2d) -> f64 {
     ((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)).sqrt()
 }
@@ -70,6 +79,39 @@ impl BoxCorners {
     pub fn height(&self) -> f64 {
         (distance(self.top_left, self.bottom_left) + distance(self.top_right, self.bottom_right))
             / 2.0
+    }
+
+    /// BoxCorners.TurnDegrees: the mean of the top and bottom edges'
+    /// directions, in degrees (NaN when they cancel).
+    pub fn turn_degrees(&self) -> f64 {
+        let (tx, ty) = unit(
+            self.top_right.x - self.top_left.x,
+            self.top_right.y - self.top_left.y,
+        );
+        let (bx, by) = unit(
+            self.bottom_right.x - self.bottom_left.x,
+            self.bottom_right.y - self.bottom_left.y,
+        );
+        let (x, y) = (tx + bx, ty + by);
+        if x == 0.0 && y == 0.0 {
+            f64::NAN
+        } else {
+            y.atan2(x) * 180.0 / std::f64::consts::PI
+        }
+    }
+
+    /// BoxCorners.Coordinates: x and y of each corner in turn.
+    pub fn coordinates(&self) -> [f64; 8] {
+        [
+            self.top_left.x,
+            self.top_left.y,
+            self.top_right.x,
+            self.top_right.y,
+            self.bottom_right.x,
+            self.bottom_right.y,
+            self.bottom_left.x,
+            self.bottom_left.y,
+        ]
     }
 
     pub fn offset(&self, dx: f64, dy: f64) -> Self {

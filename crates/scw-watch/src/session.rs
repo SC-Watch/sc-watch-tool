@@ -485,12 +485,13 @@ impl Session {
     ) {
         use scw_vision::signal::tracker::MiningEvent;
         match event {
-            MiningEvent::Locked(read, _) => self.p.log.event(
+            MiningEvent::Locked(search, _) => self.p.log.event(
                 "mining",
                 &[
                     ("event", json!("locked")),
-                    ("signal", json!(read.text)),
-                    ("value", json!(read.value)),
+                    ("signal", json!(search.read.text)),
+                    ("value", json!(search.read.value)),
+                    ("rank", json!(search.rank)),
                 ],
             ),
             MiningEvent::Ended(_) => self.p.log.event("mining", &[("event", json!("ended"))]),

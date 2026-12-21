@@ -1,23 +1,42 @@
 //! LabelPlace: where the label goes as the box moves - held still inside a
-//! dead band, following a line fitted to the last looks while the box is
-//! moving fast, and drifting towards the median when it slows.
+//! dead band, following the box (a line fitted to the last looks) after it
+//! jumps, and easing onto the median of the last looks when it drifts.
 
 use super::MiningSettings;
 use super::corners::{Point2d, distance};
 
-const MAX_LOOKS: usize = 64;
+/// How the label moves (IRIS's `LabelStage`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LabelStage {
+    /// Still: the box has stayed within the dead band.
+    #[default]
+    Held,
+    /// Easing onto the median of the last looks.
+    Slow,
+    /// Following the box, led by its speed.
+    Fast,
+}
+
+impl LabelStage {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LabelStage::Held => "Held",
+            LabelStage::Slow => "Slow",
+            LabelStage::Fast => "Fast",
+        }
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct LabelPlace {
     settings: MiningSettings,
     looks: Vec<(Point2d, f64)>,
     moving_ms: f64,
-    slow_since_ms: f64,
     /// Where the label's box centre goes.
     pub place: Point2d,
     /// How fast it moves (px per ms).
     pub velocity: (f64, f64),
-    pub fast: bool,
+    pub stage: LabelStage,
 }
 
 impl LabelPlace {
@@ -26,20 +45,35 @@ impl LabelPlace {
             settings: settings.clone(),
             looks: Vec::new(),
             moving_ms: f64::NEG_INFINITY,
-            slow_since_ms: f64::NEG_INFINITY,
             place: Point2d::NAN,
             velocity: (0.0, 0.0),
-            fast: false,
+            stage: LabelStage::Held,
         }
+    }
+
+    pub fn fast(&self) -> bool {
+        self.stage == LabelStage::Fast
     }
 
     pub fn reset(&mut self) {
         self.looks.clear();
         self.place = Point2d::NAN;
         self.velocity = (0.0, 0.0);
-        self.fast = false;
+        self.stage = LabelStage::Held;
         self.moving_ms = f64::NEG_INFINITY;
-        self.slow_since_ms = f64::NEG_INFINITY;
+    }
+
+    /// LabelPlace.Stop: the label stays at `at` (the box went, or its number
+    /// did).
+    pub fn stop(&mut self, at: Point2d) {
+        if !at.x.is_finite() || !at.y.is_finite() || self.looks.is_empty() {
+            return;
+        }
+        self.place = at;
+        self.velocity = (0.0, 0.0);
+        if self.stage == LabelStage::Fast {
+            self.stage = LabelStage::Slow;
+        }
     }
 
     /// LabelPlace.Add: the box's centre seen at `ms`.
@@ -58,17 +92,17 @@ impl LabelPlace {
         }
         self.looks.push((centre, ms));
         let s = self.settings.clone();
-        let keep = s.label_median_looks.max(1).max(s.label_fast_looks.max(2));
-        while self.looks.len() > MAX_LOOKS
-            || (self.looks.len() > keep && ms - self.looks[0].1 > s.label_slow_fit_ms)
-        {
+        let keep = 3
+            .max(s.label_slow_looks)
+            .max(s.label_fast_looks)
+            .max(s.label_median_looks);
+        while self.looks.len() > keep {
             self.looks.remove(0);
         }
         if self.looks.len() == 1 {
             self.place = centre;
             self.velocity = (0.0, 0.0);
-            self.fast = false;
-            self.slow_since_ms = ms;
+            self.stage = LabelStage::Held;
             return;
         }
         let scale = if window_height > 0 {
@@ -77,60 +111,72 @@ impl LabelPlace {
             1.0
         };
         let band = s.label_dead_band_px * scale;
+        let fast_px = s.label_fast_px * scale;
         let max_off = s.label_fit_max_lines
             * if digit_height.is_finite() {
-                digit_height.max(1.0)
+                super::max(1.0, digit_height)
             } else {
                 1.0
             };
-        let median = self.median(s.label_median_looks);
-        if !self.fast && distance(median, self.place) > band {
-            self.fast = true;
+        let jump = distance(centre, self.place);
+
+        if self.stage != LabelStage::Fast && jump > fast_px {
+            self.stage = LabelStage::Fast;
             self.moving_ms = ms;
+            self.place = centre;
+            self.velocity = self.speed(2);
+            return;
         }
-        if self.fast {
+
+        if self.stage == LabelStage::Fast {
             let first = self.looks.len().saturating_sub(s.label_fast_looks.max(2));
-            (self.place, self.velocity) = match self.fit(first, max_off) {
-                Some((end, v)) => (end, v),
-                None => (median, (0.0, 0.0)),
-            };
-            let speed =
-                (self.velocity.0 * self.velocity.0 + self.velocity.1 * self.velocity.1).sqrt();
-            if speed >= s.label_fast_min_speed * scale || distance(median, self.place) > band {
+            let (place, velocity) = self
+                .fit(first, max_off)
+                .unwrap_or_else(|| (centre, self.speed(3)));
+            if jump > fast_px
+                || (velocity.0 * velocity.0 + velocity.1 * velocity.1).sqrt()
+                    >= s.label_fast_min_speed * scale
+            {
                 self.moving_ms = ms;
             }
             if ms - self.moving_ms <= s.label_fast_hold_ms {
+                self.place = place;
+                self.velocity = velocity;
                 return;
             }
-            self.fast = false;
-            self.slow_since_ms = ms;
+            self.stage = LabelStage::Slow;
         }
-        let velocity = self.slow_velocity(max_off);
-        let target = Point2d::new(
-            median.x + velocity.0 * s.label_drift_ms,
-            median.y + velocity.1 * s.label_drift_ms,
-        );
-        let share = 1.0 - (-(ms - previous_ms) / s.label_drift_ms.max(1e-6)).exp();
+
+        if self.stage == LabelStage::Held
+            && distance(self.median(s.label_median_looks), self.place) > band
+        {
+            self.stage = LabelStage::Slow;
+        }
+        self.velocity = (0.0, 0.0);
+        if self.stage != LabelStage::Slow {
+            return;
+        }
+        let target = self.median(s.label_slow_looks);
+        let share = 1.0 - (-(ms - previous_ms) / super::max(1e-6, s.label_slow_ms)).exp();
         self.place = Point2d::new(
             self.place.x + share * (target.x - self.place.x),
             self.place.y + share * (target.y - self.place.y),
         );
-        self.velocity = velocity;
+        if distance(self.place, target) <= s.label_arrive_px * scale {
+            self.stage = LabelStage::Held;
+        }
     }
 
-    fn slow_velocity(&self, max_off: f64) -> (f64, f64) {
-        let newest = self.looks[self.looks.len() - 1].1;
-        let mut first = self.looks.len();
-        while first > 0
-            && self.looks[first - 1].1 >= self.slow_since_ms
-            && newest - self.looks[first - 1].1 <= self.settings.label_slow_fit_ms
-        {
-            first -= 1;
+    /// LabelPlace.Speed: from the `n`th look back to the last.
+    fn speed(&self, n: usize) -> (f64, f64) {
+        let (first, first_ms) = self.looks[self.looks.len().saturating_sub(n.max(2))];
+        let (last, last_ms) = self.looks[self.looks.len() - 1];
+        let span = last_ms - first_ms;
+        if span > 0.0 {
+            ((last.x - first.x) / span, (last.y - first.y) / span)
+        } else {
+            (0.0, 0.0)
         }
-        if self.looks.len() - first < self.settings.label_fast_looks.max(2) {
-            return (0.0, 0.0);
-        }
-        self.fit(first, max_off).map_or((0.0, 0.0), |(_, v)| v)
     }
 
     fn median(&self, n: usize) -> Point2d {

@@ -45,14 +45,14 @@
  {
   "key": "mining",
   "label": "Mining overlay",
-  "blurb": "What a scanned rock is, drawn under the scanner's signal box. IRIS 2.3's reader. Off by default: while off, none of it runs.",
+  "blurb": "What a scanned rock is, drawn under the scanner's signal box. IRIS 2.4's reader. Off by default: while off, none of it runs.",
   "fields": [
    {
     "key": "mining",
     "label": "Mining overlay",
     "type": "choice",
     "default": "off",
-    "help": "Finds the mining scanner's signal box in the HUD, follows it as your head turns, reads its number and draws what it is just under it, tilted as the HUD is: the rock and how many, from IRIS's table of signals (your copy: mining.txt in the data folder). IRIS 2.3's reader - two small networks, one finding the box, one reading its digits - and its tracking. A click-through window over the game, which needs borderless windowed. 'off' runs none of it: nothing read, nothing captured for it, no window.",
+    "help": "Finds the mining scanner's signal box in the HUD, follows it as your head turns, reads its number and draws what it is just under it, tilted as the HUD is: the rock and how many, from IRIS's table of signals (your copy: mining.txt in the data folder). IRIS 2.4's reader - two small networks, one finding the signal's map pin and where its number ends, one reading the number - and its tracking. A click-through window over the game, which needs borderless windowed. 'off' runs none of it: nothing read, nothing captured for it, no window.",
     "choices": [
      "off",
      "on"
@@ -103,15 +103,19 @@
     "advanced": false
    },
    {
-    "key": "mining_rate",
-    "label": "Mining reads a second",
-    "type": "int",
-    "default": 60,
-    "help": "Once it has a signal box: how many times a second it is read and the label moved with it. 0 reads every frame the game draws, as IRIS does; 30 is half the work of 60. Below 12 counts as 12.",
-    "choices": [],
-    "lo": 0,
-    "hi": 240,
-    "unit": "/s",
+    "key": "mining_cpu",
+    "label": "Mining CPU use",
+    "type": "choice",
+    "default": "normal",
+    "help": "Once it has a signal box, how much of the computer it may use, as IRIS 2.4's CPU usage: 'normal' follows the box up to 40 times a second and reads its number up to 20 times, 'high' 60 and 30, 'ultra' 90 and 40. Never more often than the game draws frames.",
+    "choices": [
+     "normal",
+     "high",
+     "ultra"
+    ],
+    "lo": null,
+    "hi": null,
+    "unit": "",
     "restart": "watcher",
     "advanced": false
    },
@@ -145,7 +149,7 @@
     "key": "mining_boundary_width",
     "label": "Mining search: width",
     "type": "int",
-    "default": 300,
+    "default": 440,
     "help": "The width of IRIS's mining tracking boundary about the screen's middle, in pixels of a 1440-line screen.",
     "choices": [],
     "lo": 100,
