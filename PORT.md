@@ -966,7 +966,9 @@ stays only for its own parity tests, and its table is shared.
   mining_boundary_*_px, fitted as AppSettingsToml does; 400, 600 and 440,
   IRIS 2.4's settings.txt),
   `mining_fov`, `mining_game_folder`; `mining_label_size` is IRIS's label
-  zoom, 100 to 200 %.
+  zoom, 100 to 200 %. A file last saved by 0.4 (`mining_rate`, no
+  `mining_cpu`) with 2.3's default width, 300, is read as 440: 0.4 saved
+  every setting, chosen or not.
 - **Not IRIS, on purpose**: the label stays `mining_label_hold` seconds
   after the game drops its number - under the box while it is still
   followed, where it was once it has gone. Where the screen capture sees

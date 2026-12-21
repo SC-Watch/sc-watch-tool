@@ -272,6 +272,21 @@ fn migrate(out: &mut Map<String, Value>) {
     }
 }
 
+/// A file last saved by 0.4 (it has `mining_rate`, which went with IRIS
+/// 2.3's reader, and no `mining_cpu`) holds 2.3's default search width
+/// whether or not anybody chose it. IRIS 2.4 finds a signal by the pin in
+/// front of its number, and looks wider for it. A 300 saved since is kept.
+fn widen_mining_search(raw: &Map<String, Value>, out: &mut Map<String, Value>) {
+    const WIDTH: &str = "mining_boundary_width";
+    if raw.contains_key("mining_rate")
+        && !raw.contains_key("mining_cpu")
+        && out.get(WIDTH) == Some(&json!(300))
+        && let Some(f) = field(WIDTH)
+    {
+        out.insert(WIDTH.into(), f.default.clone());
+    }
+}
+
 /// Defaults, overlaid with whatever of `raw` is usable, clamped.
 pub fn from_raw(raw: Option<&Value>) -> Map<String, Value> {
     let mut out = defaults();
@@ -281,6 +296,7 @@ pub fn from_raw(raw: Option<&Value>) -> Map<String, Value> {
                 out.insert(k.clone(), f.clamp(v));
             }
         }
+        widen_mining_search(m, &mut out);
     }
     migrate(&mut out);
     out

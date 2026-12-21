@@ -191,3 +191,37 @@ fn settings_match_settings_py() {
     let _ = std::fs::remove_dir_all(&dir);
     assert!(bad.is_empty(), "{} differ\n{}", bad.len(), bad.join("\n"));
 }
+
+/// 0.4 saved every setting, IRIS 2.3's default search width among them: a
+/// file it wrote gets IRIS 2.4's, and any other width, or a 300 saved since,
+/// is kept.
+#[test]
+fn a_file_saved_by_0_4_gets_iris_2_4s_search_width() {
+    let width = |file: Value| settings::from_raw(Some(&file))["mining_boundary_width"].clone();
+    let old = json!({"mining": "on", "mining_rate": 60, "mining_boundary_width": 300});
+    assert_eq!(width(old.clone()), json!(440));
+    assert_eq!(
+        width(json!({"mining_rate": 60, "mining_boundary_width": 500})),
+        json!(500),
+        "a width somebody chose"
+    );
+    assert_eq!(
+        width(json!({"mining_cpu": "normal", "mining_boundary_width": 300})),
+        json!(300),
+        "chosen since"
+    );
+
+    // Through a save: the old rate goes, the width stays IRIS 2.4's, and
+    // then 300 can be chosen.
+    let dir = std::env::temp_dir().join(format!("scw-store-width-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("settings.json");
+    std::fs::write(&path, old.to_string()).unwrap();
+    let set = |k: &str, v: Value| Map::from_iter([(k.to_string(), v)]);
+    let saved = settings::save(&set("mining", json!("off")), &path).unwrap();
+    assert_eq!(saved["mining_boundary_width"], json!(440));
+    assert!(!saved.contains_key("mining_rate"));
+    settings::save(&set("mining_boundary_width", json!(300)), &path).unwrap();
+    assert_eq!(settings::load(&path)["mining_boundary_width"], json!(300));
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -148,6 +148,11 @@ jobs:
           if gh release view "$TAG" --repo "$repo" >/dev/null 2>&1; then
             is_draft=$(gh release view "$TAG" --repo "$repo" --json isDraft --jq .isDraft)
             if [ "$is_draft" != true ]; then
+              # Publishing a draft makes its tag, which starts this run.
+              if [ "$GITHUB_EVENT_NAME" = push ]; then
+                echo "::notice::$TAG is published; nothing to do."
+                exit 0
+              fi
               echo "::error::$TAG is already published. Set a new version in VERSION and Cargo.toml first."
               exit 1
             fi

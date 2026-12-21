@@ -10,7 +10,7 @@ Windows and Linux.
 
 ---
 
-## Coming in the next release
+## New in 0.5.0
 
 **IRIS 2.4's mining reader.** The mining overlay now reads the scanner
 with the two networks [IRIS](https://github.com/Niteb1rd/IRIS) 2.4.0
@@ -20,7 +20,8 @@ up to 40 times a second and reads it up to 20 times, as IRIS does at its
 normal CPU use; **Mining CPU use** (`high`, `ultra`) asks for more. While
 the number is lost the label stays where it was instead of chasing a
 wrong box. **Mining reads a second** is gone, and the search area is 440
-px wide by default, as IRIS's.
+px wide by default, as IRIS's: a settings file from 0.4 that still has the
+old default, 300, gets the new one.
 
 ## New in 0.4.1
 
@@ -414,7 +415,7 @@ and in the watcher window. The old data is untouched.
 Or skip the copy: delete `portable.txt` from the new folder and it goes on
 using `%LOCALAPPDATA%\sc-watch`, as 0.1.x did.
 
-**From 0.2.0 on - 0.3.0 to 0.4.1 included.** Close sc-watch, unpack the new
+**From 0.2.0 on - 0.3.0 to 0.5.0 included.** Close sc-watch, unpack the new
 zip somewhere, and copy your **`data`** folder into it. Nothing else in the
 folder is yours. 0.4.0 is a new program in Rust, and it reads the same data:
 your database, reports, lists, settings and audits all come across.
