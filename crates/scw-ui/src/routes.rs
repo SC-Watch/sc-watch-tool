@@ -636,7 +636,7 @@ impl Ui {
             "enlisted_days": c.enlisted_days(now, utc), "redacted": c.redacted,
             "profile_url": scw_rsi::profile_url(&h),
             "source": c.note.source.map(|s| s.as_str()),
-            "observed_days": (c.fetched_at != 0.0).then(|| ((now - c.fetched_at) / 86400.0) as i64),
+            "observed_days": (c.fetched_at != 0.0).then_some(((now - c.fetched_at) / 86400.0) as i64),
             "stale": c.note.stale_reason,
             "checking": c.note.checking.is_some(),
             "retry_in": c.note.retry_in,
