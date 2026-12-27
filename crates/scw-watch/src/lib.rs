@@ -18,6 +18,7 @@ pub mod mining;
 pub mod program;
 pub mod recent;
 pub mod session;
+pub mod share;
 pub mod sightings;
 pub mod sinks;
 pub mod tracker;

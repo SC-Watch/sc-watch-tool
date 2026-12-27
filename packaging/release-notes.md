@@ -1,11 +1,11 @@
-The mining overlay reads with IRIS 2.4's new networks.
+The mining overlay tells SC Watch MFD the number it reads.
 
 ## Download
 
-- **Windows:** `sc-watch-0.5.0-windows-x86_64.zip`. Unpack it anywhere and
+- **Windows:** `sc-watch-0.5.1-windows-x86_64.zip`. Unpack it anywhere and
   double-click **sc-watch.exe**.
 - **Linux** (KDE Plasma and other desktops, Bazzite included):
-  `sc-watch-0.5.0-linux-x86_64.tar.gz`. Unpack it in your home folder and
+  `sc-watch-0.5.1-linux-x86_64.tar.gz`. Unpack it in your home folder and
   double-click **sc-watch**, or run `./sc-watch` in a terminal. It needs
   glibc 2.39 or newer.
 
@@ -16,26 +16,21 @@ an unrecognised publisher - choose *More info*, then *Run anyway*.
 
 ## What is new
 
-- **IRIS 2.4's mining reader.** The mining overlay (off until you turn it
-  on, under Settings) reads the scanner with the two networks
-  [IRIS](https://github.com/Niteb1rd/IRIS) 2.4.0 ships: one finds each
-  signal's map pin and where its number ends, one reads the number,
-  straightened where the HUD tilts. On recorded frames of the game it reads
-  exactly what IRIS's own program reads.
-- **A steadier label.** While the number is lost for a moment, the label
-  stays where it was instead of chasing a wrong box.
-- **Mining CPU use** replaces *Mining reads a second*: `normal` follows a
-  signal up to 40 times a second and reads its number up to 20 times, `high`
-  60 and 30, `ultra` 90 and 40 - IRIS's own steps.
-- **A wider search area**, 440 pixels instead of 300, as IRIS's. If your
-  settings still have the old default they get the new one; a width you
-  chose yourself is kept.
+- **The scan number on another screen.** While the mining overlay runs (off
+  until you turn it on, under Settings),
+  [SC Watch MFD](https://github.com/SC-Watch/sc-watch-mfd) 0.7.0 or later gets
+  the number it reads, and its MINING page shows what is in the rock, where
+  such rocks are and whether your laser breaks it. sc-watch writes the number
+  to a small file on your computer, `sc-watch/scan.json` in your session's own
+  folder (`$XDG_RUNTIME_DIR` on Linux, the temporary folder on Windows).
+  Nothing is sent anywhere, and there is nothing to set.
 
-Reading player names is unchanged, as it is in IRIS 2.4.
+Everything else is as in 0.5.0: see
+[its notes](https://github.com/SC-Watch/sc-watch-tool/releases/tag/v0.5.0).
 
 ## Upgrading
 
-From 0.4.0 or 0.4.1: close sc-watch and unpack 0.5.0 into a new folder, then
+From 0.4.0 or later: close sc-watch and unpack 0.5.1 into a new folder, then
 copy the old folder's `data` folder into it (or unpack it over the old
 folder: `data` is not in the download, so yours is kept).
 

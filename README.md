@@ -10,6 +10,13 @@ Windows and Linux.
 
 ---
 
+## New in 0.5.1
+
+**The scan number on another screen.** While the
+[mining overlay](#the-mining-overlay) runs,
+[SC Watch MFD](https://github.com/SC-Watch/sc-watch-mfd) 0.7.0 or later gets
+the number it reads, and shows what is in the rock on its MINING page.
+
 ## New in 0.5.0
 
 **IRIS 2.4's mining reader.** The mining overlay now reads the scanner
@@ -323,7 +330,8 @@ Not affiliated with or endorsed by Cloud Imperium Games.
 
 One download, no installer. The zip is the whole program, built in Rust:
 the OCR models and IRIS's networks are built into it. Nothing is written
-outside the folder you unpack it into.
+outside the folder you unpack it into, except the scan number while the
+[mining overlay](#the-mining-overlay) runs.
 
 ### Unpack and run
 
@@ -980,6 +988,14 @@ The tilt needs the game's field of view, read from the game's settings file
 when the game is in the launcher's default folder. Elsewhere set **Game
 folder**, or give the field of view in degrees; until then labels are placed
 as at 70 degrees.
+
+While it runs, it also writes the number it reads to a small file,
+`sc-watch/scan.json` in your session's own folder (`$XDG_RUNTIME_DIR` on
+Linux, the temporary folder on Windows), for
+[SC Watch MFD](https://github.com/SC-Watch/sc-watch-mfd) 0.7.0 or later: its
+MINING page then shows what is in the rock by itself. The file holds the
+number, the time and this program's name, and goes when the overlay is paused
+or stops. Nothing is sent anywhere.
 
 ## Keys, joysticks and combinations
 

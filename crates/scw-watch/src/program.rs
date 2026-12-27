@@ -793,6 +793,7 @@ pub fn build_session(
         });
         let fov = run.set_fov(&text("mining_fov", "auto"), &text("mining_game_folder", ""));
         run.set_board(board);
+        run.set_share(crate::share::Share::usual());
         let b = run.tracker.boundary.unwrap_or_default();
         println!(
             "mining overlay     on - IRIS 2.4's reader ({}); labels in {}; {}",
