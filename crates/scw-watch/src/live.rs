@@ -643,12 +643,28 @@ mod tests {
         assert_eq!(d.last_read().map(|r| r.lines), Some(0));
     }
 
-    /// Keys held by the test.
-    struct Held(Arc<AtomicUsize>);
+    /// The key the test holds, and how often it was looked at.
+    #[derive(Clone, Default)]
+    struct Held(Arc<(AtomicUsize, AtomicUsize)>);
+
+    impl Held {
+        /// Holds `vk` (0: nothing) until the listener has seen it, however
+        /// slow the machine is.
+        fn hold(&self, vk: usize) {
+            self.0.0.store(vk, Ordering::SeqCst);
+            let from = self.0.1.load(Ordering::SeqCst);
+            // two keys a round, and the round under way does not count
+            while self.0.1.load(Ordering::SeqCst) < from + 6 {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+    }
 
     impl InputState for Held {
         fn key_down(&self, vk: u32) -> bool {
-            self.0.load(Ordering::Relaxed) == vk as usize
+            let down = self.0.0.load(Ordering::SeqCst) == vk as usize;
+            self.0.1.fetch_add(1, Ordering::SeqCst);
+            down
         }
         fn devices(&self) -> Vec<scw_input::Device> {
             Vec::new()
@@ -663,38 +679,36 @@ mod tests {
     /// counts from its next press.
     #[test]
     fn a_quick_tap_between_two_frames_counts() {
-        let held = Arc::new(AtomicUsize::new(0x78)); // F9
-        let state = Held(held.clone());
-        let key = |spec: &str| Binding::new(spec, &state).unwrap();
-        let (mining, tracking) = (key("F8"), key("F9"));
+        const F8: usize = 0x77;
+        const F9: usize = 0x78;
+        let held = Held::default();
+        held.0.0.store(F9, Ordering::SeqCst);
+        let key = |spec: &str| Binding::new(spec, &Held::default()).unwrap();
         let theirs = held.clone();
-        let switches = Switches::listen(Some(mining), Some(tracking), move || {
-            Box::new(Held(theirs)) as Box<dyn InputState>
+        let switches = Switches::listen(Some(key("F8")), Some(key("F9")), move || {
+            Box::new(theirs) as Box<dyn InputState>
         });
         let mut keys = BoundKeys::new(
             Vec::new(),
-            Box::new(Held(held.clone())),
+            Box::new(Held::default()),
             Arc::new(AtomicBool::new(false)),
         )
         .with_switches(switches);
         let tap = |vk: usize| {
-            held.store(vk, Ordering::Relaxed);
-            std::thread::sleep(Duration::from_millis(60));
-            held.store(0, Ordering::Relaxed);
-            std::thread::sleep(Duration::from_millis(60));
+            held.hold(vk);
+            held.hold(0);
         };
-        std::thread::sleep(Duration::from_millis(60));
-        held.store(0, Ordering::Relaxed);
-        std::thread::sleep(Duration::from_millis(60));
+        held.hold(F9);
+        held.hold(0);
         assert!(!keys.tracking_switched(), "held from before the start");
-        tap(0x78);
+        tap(F9);
         assert!(keys.tracking_switched());
         assert!(!keys.tracking_switched(), "once a press");
         assert!(!keys.mining_switched(), "the other key's");
-        tap(0x78);
-        tap(0x78);
+        tap(F9);
+        tap(F9);
         assert!(!keys.tracking_switched(), "two undo each other");
-        tap(0x77);
+        tap(F8);
         assert!(keys.mining_switched());
         assert!(!keys.tracking_switched());
     }
