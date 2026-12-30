@@ -54,7 +54,8 @@ pub const RUST_ONLY: &[&str] = &[
 /// `retired` (a setting for a part this port does not have),
 /// `retired_choices` (shown only while one is what is stored) and
 /// `only_with` (the values other settings must have for this one to do
-/// anything: the OCR reader's own options). All of them still load and save. Lookup source stores
+/// anything: the OCR reader's own options, in a tab that is there only while
+/// that reader is on). All of them still load and save. Lookup source stores
 /// `sci` for "starcitizen-api.com only" - a name that reads like SC
 /// Intelligence, which it has nothing to do with; the reader says what this
 /// version has, and the OCR reader's own options say so.

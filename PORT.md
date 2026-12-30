@@ -635,7 +635,10 @@ The user's three wishes of 2026-12-30.
   options: `focus_key`, `dual_key`, `dual_on_read`, `focus_size`,
   `focus_mask`, `gate`, `dim_range_retry`, `haze`), `retired` one that
   nothing reads any more (`opencv_threads`), `retired_choices` a choice that
-  only old files hold (`iris+ocr`). They stay in the schema, in settings.json
+  only old files hold (`iris+ocr`). Those with `only_with` are drawn in a tab
+  of their own, "OCR reader", there only while that reader is on. The user's
+  decision the same day: the OCR reader stays. Chat reads use the OCR engine
+  with a tuning of their own (`live::OcrChat`) and none of these settings. They stay in the schema, in settings.json
   and on the command line. With the IRIS reader the focused and wide + centre
   keys are not bound: they did a full read. `hz` and `radius` got the names of
   what they do; settings.py calls them the key poll rate and the pairing

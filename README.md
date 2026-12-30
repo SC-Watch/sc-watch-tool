@@ -10,6 +10,12 @@ Windows and Linux.
 
 ---
 
+## New in 0.6.1
+
+**The OCR reader's settings have a tab of their own**, **Settings → OCR
+reader**, which is there only while **Name reader** is `ocr`. Reading the chat
+uses OCR too, needs none of them, and works with either name reader.
+
 ## New in 0.6.0
 
 **A key for the always-on reading.** Set **Always-on key** (**Settings →
@@ -544,8 +550,8 @@ Worst cases, in rough order:
 - Station interiors with lots of white surfaces
 
 **What to do:** put the contact against sky or space if you can, and try again.
-If you fly in daylight often, turn on **Haze locator** in Detection
-settings, an extra pass for washed-out scenes.
+If you fly in daylight often with the OCR reader, turn on **Haze locator** in
+its settings, an extra pass for washed-out scenes.
 
 ### The limitation this creates, stated plainly
 
@@ -701,9 +707,8 @@ Most Capture and Detection settings are read when the watcher starts, so
 saving one restarts the watcher by itself - the page says so. There is also a
 **Restart watcher** button in Maintenance.
 
-The options that only the old OCR name reader has are listed
-[apart](#only-with-the-ocr-reader), and shown on the page only while
-**Name reader** is `ocr`.
+The options that only the old OCR name reader has are in a tab of their own,
+[OCR reader](#ocr-reader), which is there only while **Name reader** is `ocr`.
 
 ### Capture
 
@@ -731,7 +736,7 @@ The options that only the old OCR name reader has are listed
 
 | setting | default | what it does |
 |---|---|---|
-| **Name reader** | `iris` | `iris`: IRIS's reader (which one: [IRIS reader](#iris-reader)) - about ten times faster than OCR. `ocr`: the reader from before 0.3.0, for when Star Citizen's own HDR option is on and IRIS reads nothing - slower, with [options of its own](#only-with-the-ocr-reader). A saved `iris+ocr` reads as `iris`. Chat reads always use OCR. |
+| **Name reader** | `iris` | `iris`: IRIS's reader (which one: [IRIS reader](#iris-reader)) - about ten times faster than OCR. `ocr`: the reader from before 0.3.0, for when Star Citizen's own HDR option is on and IRIS reads nothing - slower, with [options of its own](#ocr-reader). A saved `iris+ocr` reads as `iris`. Chat reads always use OCR. |
 | **IRIS scan area** *(adv)* | `whole` | How much of the screen the IRIS reader searches: `whole`; `narrow` skips 5 % top and bottom and 3 % each side; `iris` is IRIS's own 15 % and 8 %, which skips contacts near the edges; `centre` the middle half. Smaller is faster. |
 | **IRIS always-on scan area** *(adv)* | `narrow` | With Trigger `auto`: the area scanned on every frame to notice a new contact. Reads still use the scan area above. |
 | **Votes to announce** | `1` | How many frames of a burst must agree before a name is announced. `1` is fast and occasionally wrong. **`2` is the single setting most worth changing**, and costs you nothing but a moment. |
@@ -878,10 +883,14 @@ See [The mining overlay](#the-mining-overlay) for what it does.
 | **Game field of view** *(adv)* | `auto` | Tilts the label as the game tilts its HUD. `auto` reads it from the game's settings file (see **Game folder**); or give it in degrees. |
 | **Game folder** *(adv)* | empty | The game's folder (the one with `Bin64` and `user` in it), when the game is not in the launcher's default folder - for its field of view. sc-watch never looks at the running game itself. |
 
-### Only with the OCR reader
+### OCR reader
 
-Shown on the page, under Capture and Detection, only while **Name reader** is
-`ocr`. The IRIS reader uses none of them, and does not listen to the two keys.
+*What only the old OCR name reader has.*
+
+This tab is there only while **Name reader** (Detection) is `ocr`. The IRIS
+reader uses none of it, and does not listen to the two keys. Neither does
+reading the chat, which uses OCR whichever name reader is on: its two settings,
+**Chat read key** and **Chat window region**, are under Capture.
 
 | setting | default | what it does |
 |---|---|---|
@@ -1106,8 +1115,8 @@ Work down this list. It is ordered by how often each one is the answer.
 5. **Names visible but never reported.** Two things to try, in this order:
    turn on **Wide and centre** (see
    [above](#wide-and-centre-the-one-to-try-if-reads-are-poor)), which recovered
-   most of a tester's missing contacts, then **Re-read dim range lines** in
-   Detection. Both are the OCR reader's (**Name reader** `ocr`).
+   most of a tester's missing contacts, then **Re-read dim range lines**.
+   Both are the OCR reader's (**Name reader** `ocr`), and in its tab.
 6. **Daylight or atmospheric flight.** With the OCR reader, turn on **Haze
    locator**.
 7. **The debug overlay is on.** `r_displayInfo 0`.

@@ -7,7 +7,7 @@
   ]
  },
  "reader": {
-  "help": "Who finds and reads the name plates. 'iris' (the default) is IRIS's finder and per-letter reader, ported from github.com/Niteb1rd/IRIS (GPL-3.0): about ten times faster than OCR. The focused and wide + centre reads and their keys are off with it: they exist to work around OCR's limits. 'ocr' is the legacy reader, sc-watch's own pipeline from before 0.3.0, for when IRIS reads nothing: with Star Citizen's own HDR option on, its glow joins the letters IRIS needs apart. Slower - about a second a frame - with focused and wide + centre reads and settings of its own, which this page shows only with it. Chat reads use OCR whatever this says.",
+  "help": "Who finds and reads the name plates. 'iris' (the default) is IRIS's finder and per-letter reader, ported from github.com/Niteb1rd/IRIS (GPL-3.0): about ten times faster than OCR. The focused and wide + centre reads and their keys are off with it: they exist to work around OCR's limits. 'ocr' is the legacy reader, sc-watch's own pipeline from before 0.3.0, for when IRIS reads nothing: with Star Citizen's own HDR option on, its glow joins the letters IRIS needs apart. Slower - about a second a frame - with focused and wide + centre reads and settings of its own: an 'OCR reader' tab that is there only while it is on. Chat reads use OCR whatever this says.",
   "choice_labels": [
    "ocr - legacy, for the game's own HDR",
    "iris+ocr - reads as iris",
@@ -18,25 +18,25 @@
   ]
  },
  "gate": {
-  "help": "With the 'ocr' reader: require a range line to look like a range before trusting the pair.",
+  "help": "Require a range line to look like a range before trusting the pair.",
   "only_with": {
    "reader": "ocr"
   }
  },
  "haze": {
-  "help": "With the 'ocr' reader: adds a fourth, brighter locator pass. Helps against a bright planet surface; finds more junk in space.",
+  "help": "Adds a fourth, brighter locator pass. Helps against a bright planet surface; finds more junk in space.",
   "only_with": {
    "reader": "ocr"
   }
  },
  "dim_range_retry": {
-  "help": "With the 'ocr' reader: turn this on if you can plainly see contact names that are never reported. On some displays the range line under a name renders dimmer than the name, so the name is found and the contact is thrown away for having no range. This re-reads the strip underneath. It costs roughly 1.5s per read and finds nothing at all on a display that does not have the problem, which is why it is off by default.",
+  "help": "Turn this on if you can plainly see contact names that are never reported. On some displays the range line under a name renders dimmer than the name, so the name is found and the contact is thrown away for having no range. This re-reads the strip underneath. It costs roughly 1.5s per read and finds nothing at all on a display that does not have the problem, which is why it is off by default.",
   "only_with": {
    "reader": "ocr"
   }
  },
  "focus_mask": {
-  "help": "With the 'ocr' reader: run the brightness mask on focused reads instead of sending the crop straight to OCR. Slower, and only occasionally better.",
+  "help": "Run the brightness mask on focused reads instead of sending the crop straight to OCR. Slower, and only occasionally better.",
   "only_with": {
    "reader": "ocr"
   }

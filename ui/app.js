@@ -1800,6 +1800,14 @@ function renderSettings(){
     {key:'maintenance',label:'Maintenance',
      blurb:'One-off jobs. Each one shows you what it would do before it does it.',
      fields:[]});
+  // rust-only {
+  const ocr=schema.flatMap(c=>c.fields).filter(f=>f.only_with&&doesSomething(f));
+  if(ocr.length) cats.splice(cats.findIndex(c=>c.key==='detection')+1, 0,
+    {key:'ocr',label:'OCR reader',
+     blurb:'What only the old OCR name reader has. This tab is here while Name '
+          +'reader (Detection) is ocr. Reading the chat needs none of it.',
+     fields:ocr});
+  // } rust-only
   if(!cats.some(c=>c.key===settingsCat)) settingsCat=cats[0].key;
 
   setNav.innerHTML=cats.map(c=>
@@ -1813,7 +1821,7 @@ function renderSettings(){
   const hidden=cat.fields.length-fields.length;
 } python-only */
   // rust-only {
-  const useful=cat.fields.filter(doesSomething);
+  const useful=cat.fields.filter(f=>cat.key==='ocr'||(!f.only_with&&!f.retired));
   const fields=useful.filter(f=>showAdv||!f.advanced);
   const hidden=useful.length-fields.length;
   // } rust-only
@@ -1854,8 +1862,9 @@ function renderSettings(){
 }
 // rust-only {
 // A setting that does nothing is not shown: one for a part this version does
-// not have (retired), or one that needs another set some way (only_with: the
-// OCR reader's own options).
+// not have (retired), or one that needs another set some way (only_with). The
+// second kind is the OCR reader's own, which have a tab to themselves, there
+// only while that reader is on.
 function doesSomething(f){
   return !f.retired && Object.entries(f.only_with||{}).every(([k,v])=>setVal(k)===v);
 }
