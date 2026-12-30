@@ -531,8 +531,8 @@ body.no-square .tile{aspect-ratio:auto}
 .chip.warn{color:var(--amber);border-color:#4a3a1d}
 .chip.bad{color:var(--red);border-color:#4a1d25}
 header .stat:has(#s-orgs),header .stat:has(#s-audits),header .stat:has(#s-reports){cursor:pointer}
-/* rust-only { the mining overlay's state in the header */
-header .stat:has(#s-mining){cursor:pointer}
+/* rust-only { the mining overlay's and the always-on reading's state in the header */
+header .stat:has(#s-mining),header .stat:has(#s-tracking){cursor:pointer}
 /* } rust-only */
 .tile .notmet{color:var(--muted);font-size:.85em;letter-spacing:.04em}
 /* The audit view is a filter on the grid, so the count says it is on. */
@@ -564,6 +564,17 @@ header .stat.on{border-bottom:1px solid var(--cyan);padding-bottom:2px}
   font-weight:600;font-size:11px}
 #auditbar .warn{color:var(--amber)}
 #auditbar button{margin-left:auto}
+/* rust-only { clearing the audit queue: the bar's buttons, the tiles' select */
+#auditbar .aud-clear{display:flex;flex-wrap:wrap;gap:10px;margin-left:auto}
+#auditbar .aud-clear button{margin-left:0}
+#auditbar button.armed{border-color:var(--red);background:#5c1f28;color:#fff}
+.auditpick{background:none;border:1px solid var(--line);color:var(--muted);
+  font:inherit;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;
+  padding:4px 10px;border-radius:3px;cursor:pointer}
+.auditpick:hover,.auditpick[aria-pressed=true]{border-color:var(--cyan);color:var(--cyan)}
+.tile.picked{border-color:var(--cyan)}
+@media (pointer:coarse){#auditbar .aud-clear button,.auditpick{min-height:40px;padding:4px 14px}}
+/* } rust-only */
 @media (max-width:760px){
   #orgs{grid-template-columns:1fr}
   #orgnav{position:static;border-right:none;border-bottom:1px solid var(--line)}
@@ -572,6 +583,9 @@ header .stat.on{border-bottom:1px solid var(--cyan);padding-bottom:2px}
 }
 .setrow{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:14px;
   align-items:start;padding:11px 0;border-top:1px solid #0b2f42}
+/* rust-only { a key's box and button are wider than the column, and covered its text */
+@media (min-width:761px){.setrow:has(.detect){grid-template-columns:minmax(0,1fr) 236px}}
+/* } rust-only */
 .setrow:first-of-type{border-top:none}
 .setrow .lab{font-size:13px;color:var(--ink);letter-spacing:.02em}
 .setrow .hint{color:var(--muted);font-size:11.5px;line-height:1.45;

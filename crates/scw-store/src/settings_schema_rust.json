@@ -1,5 +1,24 @@
 [
  {
+  "into": "capture",
+  "after": "trigger",
+  "fields": [
+   {
+    "key": "auto_key",
+    "label": "Always-on key",
+    "type": "str",
+    "default": "off",
+    "help": "Starts and stops the always-on reading (Trigger 'auto') while you play: each press switches it, and says 'tracking on' or 'tracking off'. While it is off nothing on the screen is looked at until you press the read key, as with Trigger 'key'. Trigger says which of the two sc-watch starts with. A single character, a name like f8, or a joystick button like joy0.b12. 'off' means no key.",
+    "choices": [],
+    "lo": null,
+    "hi": null,
+    "unit": "",
+    "restart": "watcher",
+    "advanced": false
+   }
+  ]
+ },
+ {
   "key": "iris",
   "label": "IRIS reader",
   "blurb": "Which version of IRIS's name reader the 'iris' reader is. This port only.",

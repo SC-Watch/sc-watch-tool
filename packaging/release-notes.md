@@ -1,11 +1,12 @@
-The mining overlay tells SC Watch MFD the number it reads.
+A key that starts and stops the always-on reading, a quick way to empty the
+audit queue, and fewer settings.
 
 ## Download
 
-- **Windows:** `sc-watch-0.5.1-windows-x86_64.zip`. Unpack it anywhere and
+- **Windows:** `sc-watch-0.6.0-windows-x86_64.zip`. Unpack it anywhere and
   double-click **sc-watch.exe**.
 - **Linux** (KDE Plasma and other desktops, Bazzite included):
-  `sc-watch-0.5.1-linux-x86_64.tar.gz`. Unpack it in your home folder and
+  `sc-watch-0.6.0-linux-x86_64.tar.gz`. Unpack it in your home folder and
   double-click **sc-watch**, or run `./sc-watch` in a terminal. It needs
   glibc 2.39 or newer.
 
@@ -16,21 +17,32 @@ an unrecognised publisher - choose *More info*, then *Run anyway*.
 
 ## What is new
 
-- **The scan number on another screen.** While the mining overlay runs (off
-  until you turn it on, under Settings),
-  [SC Watch MFD](https://github.com/SC-Watch/sc-watch-mfd) 0.7.0 or later gets
-  the number it reads, and its MINING page shows what is in the rock, where
-  such rocks are and whether your laser breaks it. sc-watch writes the number
-  to a small file on your computer, `sc-watch/scan.json` in your session's own
-  folder (`$XDG_RUNTIME_DIR` on Linux, the temporary folder on Windows).
-  Nothing is sent anywhere, and there is nothing to set.
+- **A key for the always-on reading.** Set **Settings → Capture → Always-on
+  key** (it is `off` until you do; a joystick button works too). Each press
+  starts or stops the reading while you play: sc-watch says "tracking on" or
+  "tracking off", and the page's header shows which it is. **Trigger** says
+  which of the two it starts with.
+- **The mining overlay's key** (**Settings → Mining overlay**) is caught the
+  same way now: a quick tap counts even while sc-watch is busy with a frame.
+- **Clearing the audit queue.** In the *to audit* view: **select** on a tile
+  and **clear selected**, or **clear all**, which asks for a second click,
+  because the saved pictures go with the reads. The players' records stay as
+  they were.
+- **Fewer settings.** Options that only the old OCR name reader has are shown
+  only while **Name reader** is `ocr`. **OpenCV threads**, which did nothing
+  any more, is gone from the page. Settings you saved are kept.
 
-Everything else is as in 0.5.0: see
-[its notes](https://github.com/SC-Watch/sc-watch-tool/releases/tag/v0.5.0).
+**One thing works differently:** with the IRIS reader, the default, the focused
+key (`9`) and the wide + centre key are no longer listened to. With IRIS they
+only did a normal read: press the read key (`0`) for that. With the OCR reader
+they work as before.
+
+Everything else is as in 0.5.1: see
+[its notes](https://github.com/SC-Watch/sc-watch-tool/releases/tag/v0.5.1).
 
 ## Upgrading
 
-From 0.4.0 or later: close sc-watch and unpack 0.5.1 into a new folder, then
+From 0.4.0 or later: close sc-watch and unpack 0.6.0 into a new folder, then
 copy the old folder's `data` folder into it (or unpack it over the old
 folder: `data` is not in the download, so yours is kept).
 

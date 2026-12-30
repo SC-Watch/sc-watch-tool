@@ -151,8 +151,12 @@ pub trait Keys {
     fn partial(&mut self, i: usize) -> (usize, usize, Vec<String>);
     /// "waiting for ..." in the idle line.
     fn waiting_label(&self) -> String;
-    /// Was the mining overlay's key pressed since it was last asked?
-    fn toggle_pressed(&mut self) -> bool {
+    /// Did the mining overlay's key switch it since it was last asked?
+    fn mining_switched(&mut self) -> bool {
+        false
+    }
+    /// Did the always-on key switch the reading since it was last asked?
+    fn tracking_switched(&mut self) -> bool {
         false
     }
 }
@@ -224,7 +228,8 @@ impl Restart for FlagFile {
 /// The run options a session uses (watch.py's arguments and settings).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SessionOptions {
-    /// Triggered by keys (else by new contacts on screen).
+    /// Triggered by keys (else by new contacts on screen) - to start with,
+    /// when an always-on key ([`Tracking`]) switches between the two.
     pub key_mode: bool,
     /// Frames come from saved files: no waiting, and a virtual clock.
     pub replay: bool,
@@ -317,6 +322,37 @@ const RULE: &str = "============================================================
 /// --debug lines of a kind the session log takes per frame.
 const DEBUG_DETAIL_MAX: usize = 12;
 
+/// The key that starts and stops the always-on reading while the session
+/// runs (this port only).
+#[derive(Default)]
+pub struct Tracking {
+    /// The key; None when the one set cannot be used.
+    pub key: Option<String>,
+    /// Why it cannot.
+    pub problem: Option<String>,
+    /// Where the page in the same process reads which it is.
+    pub board: Option<Arc<scw_store::board::Board>>,
+}
+
+impl Tracking {
+    /// Shown on the page as `stats.tracking` (None: no longer running).
+    fn show(&self, on: Option<bool>) {
+        if let Some(b) = &self.board {
+            b.set_tracking(
+                on.map(|on| json!({"on": on, "key": self.key, "problem": self.problem})),
+            );
+        }
+    }
+}
+
+/// How a loop ended.
+enum Next {
+    /// The session is over, with this exit code.
+    End(i32),
+    /// The always-on key was pressed: the other loop's turn.
+    Switch,
+}
+
 /// How often the auto loop looks at the chat key while it waits (s).
 const CHAT_POLL: f64 = 0.02;
 
@@ -339,6 +375,10 @@ pub struct Session {
     pub live: Option<std::sync::mpsc::Receiver<SessionOptions>>,
     /// The mining overlay, when its setting is on.
     pub mining: Option<crate::mining::MiningRun>,
+    /// The always-on key, when one is set.
+    pub tracking: Option<Tracking>,
+    /// It was pressed, and the loop has yet to take it.
+    switch: bool,
     /// Names bursts confirmed lately, to complete short reads with.
     pub recent: RecentNames,
 }
@@ -366,6 +406,8 @@ impl Session {
             restarted: false,
             live: None,
             mining: None,
+            tracking: None,
+            switch: false,
         }
     }
 
@@ -403,7 +445,7 @@ impl Session {
         let Some(mut m) = self.mining.take() else {
             return;
         };
-        if self.p.keys.toggle_pressed() {
+        if self.p.keys.mining_switched() {
             let on = m.toggle();
             let word = if on { "mining on" } else { "mining off" };
             if let Some(a) = self.p.alerts.as_ref() {
@@ -1236,15 +1278,76 @@ impl Session {
     pub fn run(&mut self) -> i32 {
         self.started = self.p.clock.time();
         let deadline = (self.opts.seconds != 0.0).then_some(self.started + self.opts.seconds);
-        let rc = if self.opts.key_mode {
-            self.run_keys(deadline)
-        } else {
-            self.run_auto(deadline)
+        let mut always_on = !self.opts.key_mode;
+        if let Some(t) = &self.tracking {
+            t.show(Some(always_on));
         }
-        .unwrap_or(0);
+        let rc = loop {
+            let next = if always_on {
+                self.run_auto(deadline)
+            } else {
+                self.run_keys(deadline)
+            };
+            match next {
+                Ok(Next::End(rc)) => break rc,
+                Err(Stop) => break 0,
+                Ok(Next::Switch) => {
+                    always_on = !always_on;
+                    self.switched(always_on);
+                }
+            }
+        };
+        if let Some(t) = &self.tracking {
+            t.show(None);
+        }
         self.shutdown();
         self.summary();
         rc
+    }
+
+    /// Has the always-on key asked for the other loop?
+    fn switch_asked(&mut self) -> bool {
+        if self.tracking.is_some() && self.p.keys.tracking_switched() {
+            self.switch = !self.switch;
+        }
+        self.switch
+    }
+
+    /// The always-on key was pressed: says which it is now. Started again,
+    /// everyone on the screen is new, and is read; who was announced not
+    /// long ago is not announced again.
+    fn switched(&mut self, always_on: bool) {
+        self.switch = false;
+        if always_on {
+            self.tracker = Tracker::new(self.opts.radius, self.opts.expire);
+        }
+        let word = if always_on {
+            "tracking on"
+        } else {
+            "tracking off"
+        };
+        if let Some(a) = self.p.alerts.as_ref() {
+            a.say(word);
+        }
+        self.con().say(&format!("  {word}"));
+        self.p.log.event(
+            "always_on",
+            &[(
+                "event",
+                json!(if always_on { "started" } else { "stopped" }),
+            )],
+        );
+        if let Some(t) = &self.tracking {
+            t.show(Some(always_on));
+        }
+    }
+
+    /// The idle and watching lines' part about the always-on key.
+    fn switch_hint(&self, does: &str) -> String {
+        self.tracking
+            .as_ref()
+            .and_then(|t| t.key.as_ref())
+            .map_or_else(String::new, |k| format!(" | {k} {does}"))
     }
 
     /// Counts presses instead of discarding them, up to the queue's limit.
@@ -1266,20 +1369,24 @@ impl Session {
     }
 
     /// Idle until a binding is pressed: frames are grabbed only when asked
-    /// for, so no backlog can build.
-    fn run_keys(&mut self, deadline: Option<f64>) -> Result<i32, Stop> {
+    /// for, so no backlog can build. The always-on key ends it: the always-on
+    /// loop's turn.
+    fn run_keys(&mut self, deadline: Option<f64>) -> Result<Next, Stop> {
         self.p.keys.drain();
         self.pending.clear();
         while deadline.is_none_or(|d| self.p.clock.time() < d) {
             self.poll_keys()?;
             if self.pending.is_empty() {
+                if self.switch_asked() {
+                    return Ok(Next::Switch);
+                }
                 self.apply_live();
                 let idle = self.idle_status();
                 self.con().status(&idle);
                 // Idle is the only safe moment to delete files.
                 self.housekeep(false);
                 if self.p.restart.requested() {
-                    return Ok(self.restart());
+                    return Ok(Next::End(self.restart()));
                 }
                 self.mining_tick(None);
                 // A locked signal is followed at its own rate, faster than
@@ -1325,7 +1432,7 @@ impl Session {
                 self.read_burst(first, now, &format!("{label}{queued}"), true, mode)?;
             }
         }
-        Ok(0)
+        Ok(Next::End(0))
     }
 
     /// The idle line; names the keys not held when a binding is partly
@@ -1349,10 +1456,11 @@ impl Session {
             .as_ref()
             .map_or_else(String::new, |m| format!(" | {}", m.status()));
         format!(
-            "  idle | {} pings | {} announced{part} | waiting for {}{mining}",
+            "  idle | {} pings | {} announced{part} | waiting for {}{}{mining}",
             self.triggers,
             self.announced,
-            self.p.keys.waiting_label()
+            self.p.keys.waiting_label(),
+            self.switch_hint("starts tracking")
         )
     }
 
@@ -1360,9 +1468,9 @@ impl Session {
     /// The chat key works here too (this port only: the Python's auto loop
     /// listens to no key), looked at every 20 ms while the loop waits for
     /// its next frame, as often as the key loop looks - a press caught then
-    /// reads the chat on the next frame; the other keys do nothing with this
-    /// trigger.
-    fn run_auto(&mut self, deadline: Option<f64>) -> Result<i32, Stop> {
+    /// reads the chat on the next frame; the other keys do nothing here. The
+    /// always-on key ends it: the key loop's turn.
+    fn run_auto(&mut self, deadline: Option<f64>) -> Result<Next, Stop> {
         let interval = 1.0 / self.opts.hz;
         let chat_key = self.p.keys.modes().iter().position(|m| *m == Mode::Chat);
         if chat_key.is_some() {
@@ -1371,6 +1479,9 @@ impl Session {
         let mut chat_pending = false;
         while deadline.is_none_or(|d| self.p.clock.time() < d) {
             self.check_stop()?;
+            if self.switch_asked() {
+                return Ok(Next::Switch);
+            }
             self.apply_live();
             let cycle = self.p.clock.monotonic();
             let Some(frame) = self.grab() else {
@@ -1412,16 +1523,17 @@ impl Session {
                 .as_ref()
                 .map_or_else(String::new, |m| format!(" | {}", m.status()));
             let text = format!(
-                "  watching | {} frames | {} contact(s) on screen | {} tracked | {} announced{mining}",
+                "  watching | {} frames | {} contact(s) on screen | {} tracked | {} announced{}{mining}",
                 self.frames,
                 positions.len(),
                 self.tracker.tracks.len(),
-                self.announced
+                self.announced,
+                self.switch_hint("stops it")
             );
             self.con().status(&text);
             self.housekeep(false);
             if !self.opts.replay && self.p.restart.requested() {
-                return Ok(self.restart());
+                return Ok(Next::End(self.restart()));
             }
             if n_new > 0 {
                 self.triggers += 1;
@@ -1432,36 +1544,49 @@ impl Session {
                 } else {
                     // The HUD types a new name in letter by letter: wait,
                     // then read fresh frames instead of this one.
-                    self.p.clock.sleep(delay);
+                    if self.tracking.is_some() {
+                        // Stopped while waiting: this one is not read.
+                        let end = self.p.clock.monotonic() + delay;
+                        while self.p.clock.monotonic() < end && !self.switch_asked() {
+                            self.p.clock.sleep(CHAT_POLL);
+                        }
+                        if self.switch {
+                            continue;
+                        }
+                    } else {
+                        self.p.clock.sleep(delay);
+                    }
                     let t = self.p.clock.time();
                     self.read_burst(None, t, &label, false, Mode::Full)?;
                 }
             }
             if !self.opts.replay {
-                match chat_key {
-                    // The chat key while waiting: a quick tap of a
-                    // combination still counts; a press ends the wait.
-                    Some(i) => loop {
-                        let left = interval - (self.p.clock.monotonic() - cycle);
-                        if left <= 0.0 {
-                            break;
-                        }
-                        if self.p.keys.pressed(i)? {
-                            chat_pending = true;
-                            break;
-                        }
-                        self.p.clock.sleep(left.min(CHAT_POLL));
-                    },
-                    None => {
+                match (chat_key, &self.tracking) {
+                    (None, None) => {
                         let slack = interval - (self.p.clock.monotonic() - cycle);
                         if slack > 0.0 {
                             self.p.clock.sleep(slack);
                         }
                     }
+                    // The keys while waiting: a quick tap of a combination
+                    // still counts; a press ends the wait.
+                    _ => loop {
+                        let left = interval - (self.p.clock.monotonic() - cycle);
+                        if left <= 0.0 || self.switch_asked() {
+                            break;
+                        }
+                        if let Some(i) = chat_key
+                            && self.p.keys.pressed(i)?
+                        {
+                            chat_pending = true;
+                            break;
+                        }
+                        self.p.clock.sleep(left.min(CHAT_POLL));
+                    },
                 }
             }
         }
-        Ok(0)
+        Ok(Next::End(0))
     }
 
     /// Hands everything back and starts over; returns only if that failed,

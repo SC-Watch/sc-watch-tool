@@ -17,13 +17,14 @@ use rusqlite::Connection;
 use scw_input::{Device, InputState};
 use scw_ocr::chat::{ChatLine, Place};
 use scw_rsi::Clock;
+use scw_store::board::Board;
 use scw_store::housekeeping::{Policy, run_now};
 use scw_store::reputation::Database;
 use scw_vision::names::NameKind;
 use scw_vision::pipeline::Contact;
 use scw_vision::{Image, Rect};
 use scw_watch::enricher::Pending;
-use scw_watch::session::{ChatReader, Detector, FlagFile, Frames, Keys, LookupQueue};
+use scw_watch::session::{ChatReader, Detector, FlagFile, Frames, Keys, LookupQueue, Tracking};
 use scw_watch::sinks::{AlertSink, AudioHealth, Console, EventLog, Spoken};
 use scw_watch::{Mode, Parts, Session, SessionOptions, SightingsLog, Stop};
 use serde_json::{Map, Value, json};
@@ -116,6 +117,9 @@ impl AlertSink for Alerts {
             })
             .collect();
         self.0.lock().unwrap().alerts.push(json!(["burst", p]));
+    }
+    fn say(&self, text: &str) {
+        self.0.lock().unwrap().alerts.push(json!(["say", text]));
     }
     fn close(&self) {
         self.0.lock().unwrap().alerts.push(json!(["close"]));
@@ -356,6 +360,9 @@ struct ScriptKeys {
     linger: usize,
     label: String,
     rec: R,
+    /// When the always-on key is pressed (this port only).
+    track_at: Vec<f64>,
+    clock: Arc<FakeClock>,
 }
 
 impl Keys for ScriptKeys {
@@ -391,6 +398,12 @@ impl Keys for ScriptKeys {
     }
     fn waiting_label(&self) -> String {
         self.label.clone()
+    }
+    fn tracking_switched(&mut self) -> bool {
+        let now = self.clock.time();
+        let n = self.track_at.len();
+        self.track_at.retain(|t| *t > now);
+        (n - self.track_at.len()) % 2 == 1
     }
 }
 
@@ -679,6 +692,8 @@ fn session_matches_watch_py() {
                 linger: sc["linger"].as_u64().unwrap_or(0) as usize,
                 label,
                 rec: rec.clone(),
+                track_at: Vec::new(),
+                clock: clock.clone(),
             }),
             console: Arc::new(Con(rec.clone())),
             alerts,
@@ -853,6 +868,8 @@ fn auto_chat_session(
             linger: 0,
             label: "8".into(),
             rec: rec.clone(),
+            track_at: Vec::new(),
+            clock: clock.clone(),
         }),
         console: Arc::new(Con(rec.clone())),
         alerts: Some(Arc::new(Alerts(
@@ -883,6 +900,122 @@ fn auto_chat_session(
         stop: Arc::new(AtomicBool::new(false)),
     };
     Session::new(opts, parts)
+}
+
+/// A live session started always-on or not, whose always-on key is pressed
+/// at these seconds; a contact stands still on every frame.
+fn switched_session(
+    root: &Path,
+    rec: &R,
+    always_on: bool,
+    read_delay: f64,
+    seconds: f64,
+    track_at: &[f64],
+) -> (Session, Arc<Board>) {
+    let mut s = auto_chat_session(root, rec, false, seconds, vec![11], usize::MAX);
+    let start = 1_790_000_000.0;
+    s.opts.key_mode = !always_on;
+    s.opts.auto_read_delay = read_delay;
+    let clock = Arc::new(FakeClock(Mutex::new((start, 1000.0))));
+    s.p.clock = clock.clone();
+    s.p.detector = Box::new(Script {
+        contacts: json!({"11": [{"name": "EXMPLSTILL", "kind": "player", "km": 2.0,
+                                 "nb": [4, 4, 30, 6], "rb": [4, 12, 16, 6]}]}),
+        scan: json!({"11": [[4, 4, 30, 6]]}),
+        rec: rec.clone(),
+    });
+    s.p.keys = Box::new(ScriptKeys {
+        modes: vec![Mode::Full],
+        specs: vec!["0".into()],
+        tokens: vec![1],
+        press: json!({}),
+        fired: HashSet::new(),
+        stop_at: None,
+        linger: 0,
+        label: "0".into(),
+        rec: rec.clone(),
+        track_at: track_at.iter().map(|t| start + t).collect(),
+        clock,
+    });
+    let board = Arc::new(Board::default());
+    s.tracking = Some(Tracking {
+        key: Some("F9".into()),
+        problem: None,
+        board: Some(board.clone()),
+    });
+    (s, board)
+}
+
+/// This port only: the always-on key stops the reading and starts it again,
+/// says so, and notes it; off, nothing is grabbed or searched. Started
+/// again it reads whoever is there, but does not announce them twice.
+#[test]
+fn the_always_on_key_stops_and_starts_the_reading() {
+    let root = std::env::temp_dir().join(format!("scw-watch-switch-{}", std::process::id()));
+    let rec: R = Arc::new(Mutex::new(Rec::default()));
+    let (mut session, board) = switched_session(&root, &rec, true, 0.0, 6.0, &[1.05, 4.05]);
+    assert_eq!(session.run(), 0);
+    let (triggers, announced) = (session.triggers, session.announced);
+    drop(session);
+    let r = rec.lock().unwrap();
+    let said: Vec<&str> = r
+        .alerts
+        .iter()
+        .filter(|a| a[0] == "say")
+        .filter_map(|a| a[1].as_str())
+        .collect();
+    assert_eq!(said, ["tracking off", "tracking on"]);
+    let noted: Vec<&Value> = r.events.iter().filter(|e| e[0] == "always_on").collect();
+    assert_eq!(
+        noted,
+        [
+            &json!(["always_on", {"event": "stopped"}]),
+            &json!(["always_on", {"event": "started"}])
+        ]
+    );
+    // three of the six seconds at 5 Hz, not all of them
+    assert!((14..=19).contains(&r.grabs), "{} frames", r.grabs);
+    assert_eq!(triggers, 2, "read when it began and when it began again");
+    assert_eq!(announced, 1, "announced once");
+    assert!(
+        r.status
+            .iter()
+            .any(|s| s.contains("watching") && s.contains("F9 stops it")),
+        "{:?}",
+        r.status
+    );
+    assert!(
+        r.status.iter().any(|s| s.contains("F9 starts tracking")),
+        "{:?}",
+        r.status
+    );
+    assert!(board.tracking().is_none(), "nothing runs any more");
+    drop(r);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Started with the read key, the always-on key starts the reading; and one
+/// stopped while a new contact's name is still being typed in reads nothing.
+#[test]
+fn the_always_on_key_starts_it_from_the_read_key_and_stops_a_waiting_read() {
+    let root = std::env::temp_dir().join(format!("scw-watch-switch2-{}", std::process::id()));
+    let rec: R = Arc::new(Mutex::new(Rec::default()));
+    let (mut session, _) = switched_session(&root, &rec, false, 0.8, 5.0, &[1.0, 1.5]);
+    assert_eq!(session.run(), 0);
+    drop(session);
+    let r = rec.lock().unwrap();
+    assert_eq!(r.grabs, 1, "one frame looked at, none read");
+    assert!(r.detects.is_empty(), "{:?}", r.detects);
+    let said: Vec<&Value> = r.alerts.iter().filter(|a| a[0] == "say").collect();
+    assert_eq!(
+        said,
+        [
+            &json!(["say", "tracking on"]),
+            &json!(["say", "tracking off"])
+        ]
+    );
+    drop(r);
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// This port only (the Python's auto loop listens to no key): with the auto
@@ -1015,6 +1148,8 @@ fn short_read_session(root: &Path, rec: &R, window: f64) -> Session {
             linger: 0,
             label: "f".into(),
             rec: rec.clone(),
+            track_at: Vec::new(),
+            clock: clock.clone(),
         }),
         console: Arc::new(Con(rec.clone())),
         alerts: None,

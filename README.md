@@ -10,6 +10,26 @@ Windows and Linux.
 
 ---
 
+## New in 0.6.0
+
+**A key for the always-on reading.** Set **Always-on key** (**Settings →
+Capture**) and each press starts or stops it while you play: sc-watch says
+"tracking on" or "tracking off", and the page's header shows which it is. Off,
+nothing on the screen is looked at until you press the read key. **Trigger**
+says which of the two it starts with. The mining overlay's key is caught the
+same way now: a quick tap counts whatever sc-watch is busy with.
+
+**Clearing the audit queue.** **select** on a player's tile and **clear
+selected**, or **clear all** in one go - after a second click, because the
+saved pictures go with them. As with *dismiss*, the players' records stay as
+they were.
+
+**Fewer settings.** The options that only the old OCR name reader has are shown
+only while **Name reader** is `ocr`, and **OpenCV threads**, which did nothing
+any more, is gone from the page. With IRIS, the default, the focused key (`9`)
+and the wide + centre key are no longer listened to: they did a normal read,
+which is what the read key is for. Your saved settings are kept.
+
 ## New in 0.5.1
 
 **The scan number on another screen.** While the
@@ -495,7 +515,7 @@ frame or over the MFDs, are the worst case.
 The centre-read key (**`9`** by default) helps here for a different reason: it
 reads only the middle of the screen, so it spends its whole budget on whatever
 you are pointing at rather than competing with twenty other labels. That is
-the OCR reader; with the IRIS reader (the default) the key does a normal read.
+the OCR reader only; the IRIS reader (the default) has no such key.
 
 **This matters even more with the IRIS reader.** Its finder wants a plate
 standing clear of other text, and in a cockpit full of HUD - the heading tape
@@ -646,10 +666,12 @@ Ping, then press the read key. That is the loop.
 | key | what it does |
 |---|---|
 | `0` | read the whole screen |
-| `9` | read only the centre, for whoever you are pointing at (OCR reader; with IRIS, a normal read) |
-| off | read the chat window and list who is talking |
+| off | start or stop the always-on reading, which reads each new contact by itself (**Always-on key**) |
+| off | read the chat window and list who is talking (**Chat read key**) |
 
-All three are rebindable, including to joystick buttons and combinations.
+All of them are rebindable, including to joystick buttons and combinations.
+With the OCR reader there is a fourth, `9`: read only the centre, for whoever
+you are pointing at.
 
 **The web UI** is at `http://127.0.0.1:8731`. Each contact is a tile. Click one
 to open its window, where you can flag them, add a reason, correct a misread,
@@ -662,7 +684,9 @@ you confirm it by eye, the tinting stops.
 **The audit queue**, counted in the header, is reads the tool is unsure about.
 Opening one shows you the actual cropped pixels it read, so you can say what
 the label really said. This is the single most useful thing you can do for
-accuracy.
+accuracy. To empty the queue, pick players with **select** and press **clear
+selected**, or press **clear all** twice: the reads and their pictures go, the
+players' records stay as they were.
 
 ---
 
@@ -677,28 +701,28 @@ Most Capture and Detection settings are read when the watcher starts, so
 saving one restarts the watcher by itself - the page says so. There is also a
 **Restart watcher** button in Maintenance.
 
+The options that only the old OCR name reader has are listed
+[apart](#only-with-the-ocr-reader), and shown on the page only while
+**Name reader** is `ocr`.
+
 ### Capture
 
 *What starts a read, and how much of the screen it looks at.*
 
 | setting | default | what it does |
 |---|---|---|
-| **Trigger** | `key` | `key` reads when you press the key. `auto` scans every frame and reads each new contact as it appears. With the IRIS reader that is about one CPU core while you play; with the OCR reader it is heavy - stay on `key` with OCR. |
+| **Trigger** | `key` | `key` reads when you press the key. `auto` scans every frame and reads each new contact as it appears. With the IRIS reader that is about one CPU core while you play; with the OCR reader it is heavy - stay on `key` with OCR. The always-on key switches between the two while you play; this is the one it starts with. |
+| **Always-on key** | `off` | Starts and stops the always-on reading while you play: each press switches it, and says "tracking on" or "tracking off". Started again, it reads everyone on the screen, but calls out nobody it called out not long ago (**Re-announce after**). |
 | **Read key** | `0` | Full-screen read. Pick something you never touch in flight. Good choices: `0`, `-`, `=`, or a spare joystick button. |
-| **Focused read key** | `9` | Centre-only read. The best key on the tool, because it spends the whole reading budget on whatever you are pointing at instead of competing with twenty other labels. With the IRIS reader (the default) it does a normal read. |
 | **Chat read key** | `off` | Reads the chat window and lists who is talking. Costs no ping and finds people you will never get a HUD label for. Try `8` if you spend time in busy areas. |
 | **Chat window region** *(adv)* | `auto` | Where chat sits. `auto` works it out from your resolution, and looks in both places the game puts it: with your helmet on, which adds a pitch indicator and pushes chat right, and with it off. Only set it - x, y, width, height as fractions of the screen, e.g. `0.15,0.30,0.35,0.45` - if chat reads nothing and you have moved the chat window; a region you set has to cover wherever you use chat. |
-| **Wide + centre key** | `off` | Reads the **whole screen and the centre on one press** and merges both. See [Wide + centre](#wide-and-centre-the-one-to-try-if-reads-are-poor) below. Set it to a key or button, or leave `off`. With the IRIS reader it does a normal read. |
-| **Make the normal read key do both** | off | Turns every normal read into a wide + centre read, with no second binding to remember. Simpler, and you pay the extra cost on every ping. Not with the IRIS reader. |
-| **Focused box size** | `auto` | The centre region the focus key reads. `auto` sizes it from your screen height: 1200x600 at 1440 tall, 900x450 at 1080p, 1800x900 at 4K. Bigger tolerates your target drifting off centre; smaller is faster. Give pixels to override, e.g. `1600x800` if you keep just missing. OCR reader only. |
-| **Mask focused reads** *(adv)* | off | Changes how centre reads are prepared for the recogniser. Slower, and only occasionally better. Leave off. OCR reader only. |
 | **Frames per read** | `3` | How many frames one press captures. Frames vote against each other, so a single bad read cannot name someone. `3` is the sweet spot. `5` for difficult scenes. `1` only for testing. |
 | **Gap between frames** | `0.1 s` | How long to wait between those frames. Tight is better: contacts drift and labels fade, and a late frame often catches neither. **Start at `0.1`.** Above about `0.5` the hit rate drops off, so treat `0.5` as the practical ceiling rather than the range end. |
 | **Delay before first frame** | `0 s` | Waits after the key press before grabbing. Set `0.3` to `0.5` if you tend to press the key while the scan animation is still sweeping. Every second here is a second before you get an answer. |
 | **Always-on read delay** *(adv)* | `0.5 s` | With Trigger `auto`: how long to wait after a new contact appears before reading it. The HUD types a new name in letter by letter, and reading at once caught half-typed names. |
 | **Monitor** | `1` | Which screen the game is on, counting from 1. If you get black frames or the wrong screen, this is the setting. On a Linux Wayland desktop the desktop picks the screen instead (see [Linux](#linux)). |
 | **HDR capture** | `auto` | With Windows HDR on for the game's screen: captures the HDR picture and converts it back to the game's own image, instead of the blown-out copy Windows gives capture tools. `off` always uses the ordinary copy. See [HDR: what to set](#5-hdr-what-to-set). Windows only: on Linux, KDE converts the screen itself. |
-| **Key poll rate** *(adv)* | `5 Hz` | How often the trigger key is checked. `10` if presses feel missed. Costs a little CPU. |
+| **Always-on rate** *(adv)* | `5 Hz` | How many times a second the always-on reading looks for new contacts. Higher notices them a little sooner and costs more CPU. |
 | **Queued reads** *(adv)* | `3` | How many presses can stack up while a read is already running. Raise it if you mash the key in a busy moment. |
 
 ### Detection
@@ -707,17 +731,13 @@ saving one restarts the watcher by itself - the page says so. There is also a
 
 | setting | default | what it does |
 |---|---|---|
-| **Name reader** | `iris` | `iris`: IRIS's reader (which one: [IRIS reader](#iris-reader)) - about ten times faster than OCR; the focus keys do a normal read. `ocr`: the reader from before 0.3.0, for when Star Citizen's own HDR option is on and IRIS reads nothing - slower, with focused and wide + centre reads. A saved `iris+ocr` reads as `iris`. Chat reads always use OCR. |
+| **Name reader** | `iris` | `iris`: IRIS's reader (which one: [IRIS reader](#iris-reader)) - about ten times faster than OCR. `ocr`: the reader from before 0.3.0, for when Star Citizen's own HDR option is on and IRIS reads nothing - slower, with [options of its own](#only-with-the-ocr-reader). A saved `iris+ocr` reads as `iris`. Chat reads always use OCR. |
 | **IRIS scan area** *(adv)* | `whole` | How much of the screen the IRIS reader searches: `whole`; `narrow` skips 5 % top and bottom and 3 % each side; `iris` is IRIS's own 15 % and 8 %, which skips contacts near the edges; `centre` the middle half. Smaller is faster. |
 | **IRIS always-on scan area** *(adv)* | `narrow` | With Trigger `auto`: the area scanned on every frame to notice a new contact. Reads still use the scan area above. |
-| **OpenCV threads** *(adv)* | `2` | Does nothing since 0.4.0, which has no OpenCV; kept so older settings load. |
 | **Votes to announce** | `1` | How many frames of a burst must agree before a name is announced. `1` is fast and occasionally wrong. **`2` is the single setting most worth changing**, and costs you nothing but a moment. |
-| **Range gate** *(adv)* | off | An extra check that a range line really is one. Rejects more junk and occasionally a real contact with it. OCR reader only. |
-| **Re-read dim range lines** | off | **Turn this on if you can plainly see names that never get reported.** Some displays draw the range line dimmer than the name above it, and one brightness rule then keeps half a label and throws the contact away. Costs about half a second per read. This completely fixed one tester's setup. OCR reader only. |
-| **Haze locator** | off | For washed-out daylight and atmospheric flight. Turn on if you fly in atmosphere and detection falls off a cliff. OCR reader only. |
 | **Re-announce after** | `300 s` | How long before the same contact is called out again. `60` if you want reminders, higher if the same person keeps interrupting. |
-| **Pairing radius** *(adv)* | `180 px` | How far below a name its range line may sit and still be paired with it. |
-| **Contact expiry** *(adv)* | `20 s` | How long a contact is remembered by screen position after it stops being seen. |
+| **Same-contact radius** *(adv)* | `180 px` | With the always-on reading: how far a contact may have moved since the last look and still be the same one, not a new one to read. |
+| **Contact expiry** *(adv)* | `20 s` | With the always-on reading: how long a contact is remembered by its place on the screen after it stops being seen. |
 
 Contacts the game labels `UNKNOWN` are never reported. There is no setting for
 it, because there was no useful setting of it: an UNKNOWN is an asteroid, a
@@ -858,6 +878,22 @@ See [The mining overlay](#the-mining-overlay) for what it does.
 | **Game field of view** *(adv)* | `auto` | Tilts the label as the game tilts its HUD. `auto` reads it from the game's settings file (see **Game folder**); or give it in degrees. |
 | **Game folder** *(adv)* | empty | The game's folder (the one with `Bin64` and `user` in it), when the game is not in the launcher's default folder - for its field of view. sc-watch never looks at the running game itself. |
 
+### Only with the OCR reader
+
+Shown on the page, under Capture and Detection, only while **Name reader** is
+`ocr`. The IRIS reader uses none of them, and does not listen to the two keys.
+
+| setting | default | what it does |
+|---|---|---|
+| **Focused read key** | `9` | Centre-only read. It spends the whole reading budget on whatever you are pointing at instead of competing with twenty other labels. |
+| **Wide + centre key** | `off` | Reads the **whole screen and the centre on one press** and merges both. See [Wide + centre](#wide-and-centre-the-one-to-try-if-reads-are-poor) below. Set it to a key or button, or leave `off`. |
+| **Make the normal read key do both** | off | Turns every normal read into a wide + centre read, with no second binding to remember. Simpler, and you pay the extra cost on every ping. |
+| **Focused box size** | `auto` | The centre region the focus key reads. `auto` sizes it from your screen height: 1200x600 at 1440 tall, 900x450 at 1080p, 1800x900 at 4K. Bigger tolerates your target drifting off centre; smaller is faster. Give pixels to override, e.g. `1600x800` if you keep just missing. |
+| **Mask focused reads** *(adv)* | off | Changes how centre reads are prepared for the recogniser. Slower, and only occasionally better. Leave off. |
+| **Range gate** *(adv)* | off | An extra check that a range line really is one. Rejects more junk and occasionally a real contact with it. |
+| **Re-read dim range lines** | off | **Turn this on if you can plainly see names that never get reported.** Some displays draw the range line dimmer than the name above it, and one brightness rule then keeps half a label and throws the contact away. Costs about half a second per read. This completely fixed one tester's setup. |
+| **Haze locator** | off | For washed-out daylight and atmospheric flight. Turn on if you fly in atmosphere and detection falls off a cliff. |
+
 ### If you change one thing
 
 **Votes to announce, from `1` to `2`.** It is the difference between a tool
@@ -867,9 +903,8 @@ that is usually right and one you can act on.
 
 ## Wide and centre: the one to try if reads are poor
 
-*For the OCR reader (`ocr`). With the default `iris` reader the focus and
-wide + centre keys do a normal read: IRIS has no per-frame budget to share
-out.*
+*For the OCR reader (`ocr`) only. The default `iris` reader has no such keys:
+IRIS has no per-frame budget to share out.*
 
 The reader has a fixed budget of recognition work per frame. A **wide** read
 covers the whole screen but splits that budget across every label on it, so a
@@ -1072,8 +1107,9 @@ Work down this list. It is ordered by how often each one is the answer.
    turn on **Wide and centre** (see
    [above](#wide-and-centre-the-one-to-try-if-reads-are-poor)), which recovered
    most of a tester's missing contacts, then **Re-read dim range lines** in
-   Detection.
-6. **Daylight or atmospheric flight.** Turn on **Haze locator**.
+   Detection. Both are the OCR reader's (**Name reader** `ocr`).
+6. **Daylight or atmospheric flight.** With the OCR reader, turn on **Haze
+   locator**.
 7. **The debug overlay is on.** `r_displayInfo 0`.
 8. **HDR.** Star Citizen's own HDR option on? Turn it off. Windows HDR on?
    The watcher window should say **HDR capture** at startup - see

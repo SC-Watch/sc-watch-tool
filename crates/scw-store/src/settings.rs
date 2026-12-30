@@ -22,12 +22,16 @@ use crate::json::{Expect, py_float_text, py_str, py_strip, read, truthy, update}
 const SCHEMA_JSON: &str = include_str!("settings_schema.json");
 
 /// The settings only this port has (settings_schema_rust.json), after
-/// settings.py's own: which IRIS reader, and the mining overlay. Everything
-/// that holds the port to the Python leaves them out ([`RUST_ONLY`]).
+/// settings.py's own: which IRIS reader, and the mining overlay. One with
+/// `into` and `after` instead of a key puts its fields in that category of
+/// settings.py's, after that field: the always-on key, beside the trigger.
+/// Everything that holds the port to the Python leaves them out
+/// ([`RUST_ONLY`]).
 const SCHEMA_RUST_JSON: &str = include_str!("settings_schema_rust.json");
 
 /// The keys of the settings only this port has.
 pub const RUST_ONLY: &[&str] = &[
+    "auto_key",
     "iris_reader",
     "complete_short_reads",
     "mining",
@@ -43,9 +47,14 @@ pub const RUST_ONLY: &[&str] = &[
 ];
 
 /// This port's own words for some of settings.py's fields
-/// (settings_wording_rust.json): a new help text, and `choice_labels`, the
-/// text the page shows for each stored choice. Only the words: the key, the
-/// values stored and what they do stay settings.py's. Lookup source stores
+/// (settings_wording_rust.json): a new help text or label, and
+/// `choice_labels`, the text the page shows for each stored choice. Only the
+/// words: the key, the values stored and what they do stay settings.py's.
+/// Beside them, what the page leaves out, as it does nothing here:
+/// `retired` (a setting for a part this port does not have),
+/// `retired_choices` (shown only while one is what is stored) and
+/// `only_with` (the values other settings must have for this one to do
+/// anything: the OCR reader's own options). All of them still load and save. Lookup source stores
 /// `sci` for "starcitizen-api.com only" - a name that reads like SC
 /// Intelligence, which it has nothing to do with; the reader says what this
 /// version has, and the OCR reader's own options say so.
@@ -132,15 +141,24 @@ fn schema() -> &'static Schema {
         let mut described: Value = serde_json::from_str(SCHEMA_JSON).expect("settings_schema.json");
         let rust: Value =
             serde_json::from_str(SCHEMA_RUST_JSON).expect("settings_schema_rust.json");
-        described
-            .as_array_mut()
-            .expect("a list of categories")
-            .extend(
-                rust.as_array()
-                    .expect("a list of categories")
-                    .iter()
-                    .cloned(),
-            );
+        let cats = described.as_array_mut().expect("a list of categories");
+        for own in rust.as_array().expect("a list of categories") {
+            let Some(into) = own["into"].as_str() else {
+                cats.push(own.clone());
+                continue;
+            };
+            let fields = cats
+                .iter_mut()
+                .find(|c| c["key"] == into)
+                .and_then(|c| c["fields"].as_array_mut())
+                .expect("a category of settings.py's");
+            let at = fields
+                .iter()
+                .position(|f| f["key"] == own["after"])
+                .expect("a field of that category");
+            let new = own["fields"].as_array().expect("a list of fields");
+            fields.splice(at + 1..at + 1, new.iter().cloned());
+        }
         let wording = wording();
         for cat in described.as_array_mut().expect("a list of categories") {
             for f in cat["fields"].as_array_mut().expect("a list of fields") {
@@ -486,6 +504,8 @@ pub struct Settings {
     pub tile_size: i64,
     pub tile_square: bool,
     pub show_advanced: bool,
+    // starts and stops the always-on reading (this port only)
+    pub auto_key: String,
     // the IRIS reader's version (this port only)
     pub iris_reader: IrisReader,
     // name reads (this port only)

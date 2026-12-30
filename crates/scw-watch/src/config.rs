@@ -72,6 +72,32 @@ pub fn parse_bindings(
     Ok(binds)
 }
 
+/// The key that starts and stops the always-on reading; Err: why this one
+/// cannot. Apart from the four above: a wrong one costs only itself.
+pub fn parse_switch(
+    spec: &str,
+    binds: &[(String, Binding)],
+    state: &dyn InputState,
+) -> Result<Binding, String> {
+    let b = Binding::new(spec, state).map_err(|e| e.to_string())?;
+    match binds
+        .iter()
+        .find(|(_, o)| same_tokens(&o.tokens, &b.tokens))
+    {
+        Some((mode, _)) => {
+            let what = match mode.as_str() {
+                "full" => "read",
+                "focus" => "focused read",
+                "dual" => "wide + centre",
+                other => other,
+            };
+            Err(format!("it is the {what} key as well"))
+        }
+        None => Ok(b),
+    }
+}
+
+/// Do two bindings take the same inputs?
 fn same_tokens(a: &[Token], b: &[Token]) -> bool {
     a.iter().all(|t| b.contains(t)) && b.iter().all(|t| a.contains(t))
 }

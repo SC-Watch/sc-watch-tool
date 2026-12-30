@@ -2,8 +2,9 @@
 //! frames), the IRIS reader, the legacy OCR reader, the chat reader, the
 //! keys, the alert player and the lookup worker. Each is a thin adapter: the work is in the crates they wrap.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
 
 use scw_audio::{Facts, Reason};
 use scw_capture::Source;
@@ -339,14 +340,82 @@ impl Frames for CaptureFrames {
     }
 }
 
+/// How often [`Switches`] looks at its keys.
+const SWITCH_POLL: Duration = Duration::from_millis(10);
+
+/// The keys that switch something on and off - the mining overlay, the
+/// always-on reading - listened to on a thread of their own: the session
+/// looks at its keys between frames, and a quick tap while one is searched
+/// or read would be lost.
+#[derive(Default)]
+pub struct Switches {
+    mining: Arc<AtomicUsize>,
+    tracking: Arc<AtomicUsize>,
+    done: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Switches {
+    /// Listens from now on (a key already held counts from its next press),
+    /// through an input of its own.
+    pub fn listen(
+        mining: Option<Binding>,
+        tracking: Option<Binding>,
+        input: impl FnOnce() -> Box<dyn InputState> + Send + 'static,
+    ) -> Self {
+        let mut s = Self::default();
+        let mut keys: Vec<(Binding, Arc<AtomicUsize>)> =
+            [(mining, &s.mining), (tracking, &s.tracking)]
+                .into_iter()
+                .filter_map(|(b, presses)| Some((b?, presses.clone())))
+                .collect();
+        if keys.is_empty() {
+            return s;
+        }
+        let done = s.done.clone();
+        let (ready, listening) = mpsc::channel();
+        s.thread = Some(std::thread::spawn(move || {
+            let state = input();
+            for (b, _) in &mut keys {
+                b.drain(&*state);
+            }
+            let _ = ready.send(());
+            while !done.load(Ordering::Relaxed) {
+                for (b, presses) in &mut keys {
+                    if b.pressed(&*state) {
+                        presses.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+                std::thread::sleep(SWITCH_POLL);
+            }
+        }));
+        let _ = listening.recv();
+        s
+    }
+}
+
+impl Drop for Switches {
+    fn drop(&mut self) {
+        self.done.store(true, Ordering::Relaxed);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+/// Was it switched since the last look? Two presses undo each other.
+fn switched(presses: &AtomicUsize) -> bool {
+    presses.swap(0, Ordering::Relaxed) % 2 == 1
+}
+
 /// The bindings, polled through `state`; Ctrl+C (`stop`) is a Stop.
 pub struct BoundKeys {
     binds: Vec<(String, Binding)>,
     modes: Vec<Mode>,
     state: Box<dyn InputState>,
     stop: Arc<AtomicBool>,
-    /// The mining overlay's pause key.
-    toggle: Option<Binding>,
+    /// The mining overlay's key and the always-on reading's.
+    switches: Switches,
 }
 
 impl BoundKeys {
@@ -364,14 +433,12 @@ impl BoundKeys {
             modes,
             state,
             stop,
-            toggle: None,
+            switches: Switches::default(),
         }
     }
 
-    /// With the mining overlay's key; presses before now are forgotten.
-    pub fn with_toggle(mut self, mut b: Binding) -> Self {
-        b.drain(&*self.state);
-        self.toggle = Some(b);
+    pub fn with_switches(mut self, switches: Switches) -> Self {
+        self.switches = switches;
         self
     }
 }
@@ -402,11 +469,12 @@ impl Keys for BoundKeys {
         crate::config::waiting_label(&self.binds)
     }
 
-    fn toggle_pressed(&mut self) -> bool {
-        match self.toggle.as_mut() {
-            Some(b) => b.pressed(&*self.state),
-            None => false,
-        }
+    fn mining_switched(&mut self) -> bool {
+        switched(&self.switches.mining)
+    }
+
+    fn tracking_switched(&mut self) -> bool {
+        switched(&self.switches.tracking)
     }
 }
 
@@ -573,5 +641,61 @@ mod tests {
         assert!(d.detect(&blank, Mode::Full).is_empty());
         assert!(d.scan(&blank).is_empty());
         assert_eq!(d.last_read().map(|r| r.lines), Some(0));
+    }
+
+    /// Keys held by the test.
+    struct Held(Arc<AtomicUsize>);
+
+    impl InputState for Held {
+        fn key_down(&self, vk: u32) -> bool {
+            self.0.load(Ordering::Relaxed) == vk as usize
+        }
+        fn devices(&self) -> Vec<scw_input::Device> {
+            Vec::new()
+        }
+        fn buttons_down(&self, _: u32) -> u32 {
+            0
+        }
+    }
+
+    /// A tap that begins and ends while the session is busy with a frame is
+    /// not lost, two undo each other, and a key held from before the start
+    /// counts from its next press.
+    #[test]
+    fn a_quick_tap_between_two_frames_counts() {
+        let held = Arc::new(AtomicUsize::new(0x78)); // F9
+        let state = Held(held.clone());
+        let key = |spec: &str| Binding::new(spec, &state).unwrap();
+        let (mining, tracking) = (key("F8"), key("F9"));
+        let theirs = held.clone();
+        let switches = Switches::listen(Some(mining), Some(tracking), move || {
+            Box::new(Held(theirs)) as Box<dyn InputState>
+        });
+        let mut keys = BoundKeys::new(
+            Vec::new(),
+            Box::new(Held(held.clone())),
+            Arc::new(AtomicBool::new(false)),
+        )
+        .with_switches(switches);
+        let tap = |vk: usize| {
+            held.store(vk, Ordering::Relaxed);
+            std::thread::sleep(Duration::from_millis(60));
+            held.store(0, Ordering::Relaxed);
+            std::thread::sleep(Duration::from_millis(60));
+        };
+        std::thread::sleep(Duration::from_millis(60));
+        held.store(0, Ordering::Relaxed);
+        std::thread::sleep(Duration::from_millis(60));
+        assert!(!keys.tracking_switched(), "held from before the start");
+        tap(0x78);
+        assert!(keys.tracking_switched());
+        assert!(!keys.tracking_switched(), "once a press");
+        assert!(!keys.mining_switched(), "the other key's");
+        tap(0x78);
+        tap(0x78);
+        assert!(!keys.tracking_switched(), "two undo each other");
+        tap(0x77);
+        assert!(keys.mining_switched());
+        assert!(!keys.tracking_switched());
     }
 }

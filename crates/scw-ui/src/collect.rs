@@ -814,6 +814,11 @@ impl Ui {
         if let Some((_, Some(v))) = self.board.as_ref().map(|b| b.get()) {
             stats.insert("mining".into(), v);
         }
+        // Nor this: whether its always-on reading is on, when a key
+        // switches it.
+        if let Some(v) = self.board.as_ref().and_then(|b| b.tracking()) {
+            stats.insert("tracking".into(), v);
+        }
         // Not in the Python: the watcher and the page are one program, so
         // saving a watcher setting restarts it by itself.
         if self.links.is_some() {

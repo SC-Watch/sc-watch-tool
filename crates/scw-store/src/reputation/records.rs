@@ -492,6 +492,36 @@ impl Database {
         Ok(true)
     }
 
+    /// Drops these audits at once, each as [`Database::dismiss_audit`] does;
+    /// how many there were. Not in the Python, nor the next.
+    pub fn dismiss_audits(&self, ids: &[i64]) -> rusqlite::Result<usize> {
+        let mut rows = Vec::new();
+        for id in ids {
+            rows.extend(self.audit(*id)?);
+        }
+        self.dismiss_rows(&rows)
+    }
+
+    /// Drops every audit up to `newest`, those of players no longer stored
+    /// among them: one raised since is not one anybody saw.
+    pub fn dismiss_audits_up_to(&self, newest: i64) -> rusqlite::Result<usize> {
+        let rows = self.maps("SELECT * FROM audits WHERE id<=?", [newest])?;
+        self.dismiss_rows(&rows)
+    }
+
+    fn dismiss_rows(&self, rows: &[Map<String, Value>]) -> rusqlite::Result<usize> {
+        let tx = self.conn.unchecked_transaction()?;
+        let mut gone = 0;
+        for id in rows.iter().filter_map(|r| r.get("id")?.as_i64()) {
+            gone += tx.execute("DELETE FROM audits WHERE id=?", [id])?;
+        }
+        tx.commit()?;
+        for row in rows {
+            self.drop_audit_files(row);
+        }
+        Ok(gone)
+    }
+
     /// Says what the label actually said, and folds the record onto it -
     /// refusing, unless forced, when both spellings are real accounts.
     pub fn confirm_audit(

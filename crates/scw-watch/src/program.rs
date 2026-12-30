@@ -26,7 +26,7 @@ use crate::cli::{self, Args};
 use crate::enricher::{EnricherThread, Owned};
 use crate::live::{
     AudioSink, BoundKeys, CaptureFrames, IrisDetector, NoInput, OcrChat, OcrDetector,
-    PixelDetector, WorkerQueue, input_state, ocr_engine, pixel_models, row_reader,
+    PixelDetector, Switches, WorkerQueue, input_state, ocr_engine, pixel_models, row_reader,
 };
 use crate::session::{
     ChatReader, Detector, LookupQueue, NoLookups, Parts, Restart, Session, SessionOptions,
@@ -543,19 +543,37 @@ pub fn build_session(
         .trim()
         .to_string();
     let mining_key_on = mining_on && !mining_key.is_empty() && mining_key != "off";
+    // The key that starts and stops the always-on reading (this port only),
+    // live only: the session then goes from one trigger to the other.
+    let auto_key = cur
+        .get("auto_key")
+        .and_then(Value::as_str)
+        .unwrap_or("off")
+        .trim()
+        .to_string();
+    let auto_key_on =
+        args.replay.is_none() && !auto_key.is_empty() && auto_key.to_lowercase() != "off";
     // The chat key with the auto trigger (this port only), live capture only.
     let chat_key = scw_store::json::py_strip(&args.chat_key).to_lowercase();
     let auto_chat = !key_mode && args.replay.is_none() && !chat_key.is_empty() && chat_key != "off";
-    let state: Box<dyn scw_input::InputState> = if key_mode || mining_key_on || auto_chat {
+    let listens = key_mode || mining_key_on || auto_chat || auto_key_on;
+    let state: Box<dyn scw_input::InputState> = if listens {
         input_state()
     } else {
         Box::new(NoInput)
     };
+    // The focused and the wide + centre reads are the OCR reader's: with
+    // IRIS their keys would do what the read key does, and are not bound.
+    let (focus_key, dual_key) = if args.reader == "ocr" {
+        (args.focus_key.as_str(), args.dual_key.as_str())
+    } else {
+        ("off", "off")
+    };
     let checked = (|| -> Result<_, String> {
         let binds = config::parse_bindings(
             &args.key,
-            &args.focus_key,
-            &args.dual_key,
+            focus_key,
+            dual_key,
             &args.chat_key,
             key_mode,
             &*state,
@@ -574,7 +592,7 @@ pub fn build_session(
         }
     };
     let origin = src.origin();
-    let toggle = if mining_key_on {
+    let mining_switch = if mining_key_on {
         match scw_input::Binding::new(&mining_key, &*state) {
             Ok(b) if !b.is_empty() => Some(b),
             Ok(_) => None,
@@ -588,10 +606,20 @@ pub fn build_session(
     } else {
         None
     };
-    let toggle_label = toggle.as_ref().map(|_| mining_key.clone());
+    let toggle_label = mining_switch.as_ref().map(|_| mining_key.clone());
+    let auto_switch = auto_key_on.then(|| config::parse_switch(&auto_key, &binds, &*state));
+    let mut tracking = auto_switch.as_ref().map(|b| crate::session::Tracking {
+        key: b.as_ref().ok().map(|_| auto_key.clone()),
+        problem: b.as_ref().err().cloned(),
+        board: None,
+    });
+    if let Some(Err(e)) = &auto_switch {
+        eprintln!("! always-on key {auto_key:?}: {e} - it does nothing");
+    }
+    let auto_switch = auto_switch.and_then(Result::ok);
     // Keys need the input group on Linux: said before the session starts.
     #[cfg(target_os = "linux")]
-    if key_mode || auto_chat {
+    if listens {
         for p in scw_input::linux::LinuxInput::new().problems() {
             eprintln!("! {p}");
         }
@@ -599,7 +627,8 @@ pub fn build_session(
     // The reader, and the OCR - only when the `ocr` reader or a chat key
     // needs it: its models take time and memory.
     let ocr_reader = args.reader == "ocr";
-    // With the auto trigger only the chat key is listened to, and only live.
+    // With the always-on reading only the chat key is listened to, and only
+    // live.
     let chat_bound = binds.iter().any(|(m, _)| m == "chat") && (key_mode || auto_chat);
     let ocr = if ocr_reader || chat_bound {
         match ocr_engine() {
@@ -754,6 +783,16 @@ pub fn build_session(
         ocr.is_some(),
     );
 
+    if let Some(t) = tracking.as_mut() {
+        t.board = board.clone();
+        if let Some(k) = &t.key {
+            println!(
+                "always-on reading  {k} starts and stops it; {} now",
+                if key_mode { "off" } else { "on" }
+            );
+        }
+    }
+
     let mining_models = if mining_on {
         crate::mining::models()
             .inspect_err(|e| println!("! mining overlay: {e} - it is off"))
@@ -813,10 +852,11 @@ pub fn build_session(
     } else {
         None
     };
-    let mut keys = BoundKeys::new(binds, state, stop.clone());
-    if let Some(t) = toggle {
-        keys = keys.with_toggle(t);
-    }
+    let keys = BoundKeys::new(binds, state, stop.clone()).with_switches(Switches::listen(
+        mining_switch,
+        auto_switch,
+        input_state,
+    ));
 
     let opts = session_options(args, cur, key_mode);
     let hk_roots = roots.clone();
@@ -853,6 +893,7 @@ pub fn build_session(
     };
     let mut session = Session::new(opts, parts);
     session.mining = mining;
+    session.tracking = tracking;
     // Startup is the right moment for retention: last session's frames
     // have had their chance to be looked at.
     if cur
@@ -891,21 +932,21 @@ pub fn banner(
             args.ping_delay
         );
         if let Some(l) = label("focus") {
-            if iris {
-                println!(
-                    "  focused: {l} does a full read (focused reads are off with the 'iris' reader)"
-                );
-            } else {
-                println!("  focused: {l} reads the centre {} only", args.focus_size);
-            }
+            println!("  focused: {l} reads the centre {} only", args.focus_size);
         }
         if let Some(l) = label("dual") {
-            if iris {
+            println!("  dual:    {l} reads the whole screen and the centre");
+        }
+        // Said to who chose such a key: it used to do a plain read.
+        for (what, key, default) in [
+            ("focused read", &args.focus_key, "9"),
+            ("wide + centre", &args.dual_key, "off"),
+        ] {
+            if iris && key != default && key != "off" {
                 println!(
-                    "  dual:    {l} does a full read (focused reads are off with the 'iris' reader)"
+                    "  {what} key {key}: not used with the IRIS reader - the read key reads \
+                     everything"
                 );
-            } else {
-                println!("  dual:    {l} reads the whole screen and the centre");
             }
         }
         if let Some(l) = label("chat") {

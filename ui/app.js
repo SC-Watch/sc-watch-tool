@@ -445,6 +445,7 @@ function tile(c){
               data-handle="${esc(c.handle)}">${c.handle===armedHandle
                 ?'delete '+esc(c.handle)+'? click again':'forget'}</button>`}
     </div>`;
+  auditPick(el,c); // rust-only
   return el;
 }
 
@@ -1252,7 +1253,7 @@ function fieldHTML(f,v){
 /* python-only { the Python shows each choice as stored; the port its words for it (choice_labels: 'sci' is starcitizen-api.com)
       f.choices.map(c=>`<option value="${esc(c)}" ${c===v?'selected':''}>${esc(c)}</option>`)
 } python-only */
-      f.choices.map((c,i)=>`<option value="${esc(c)}" ${c===v?'selected':''}>${esc((f.choice_labels||f.choices)[i])}</option>`) // rust-only
+      f.choices.map((c,i)=>(f.retired_choices||[]).includes(c)&&c!==v?'':`<option value="${esc(c)}" ${c===v?'selected':''}>${esc((f.choice_labels||f.choices)[i])}</option>`) // rust-only
       .join('')+`</select>`;
   }else if(f.type==='int'||f.type==='float'){
     const step=f.type==='int'?'1':'any';
@@ -1807,8 +1808,15 @@ function renderSettings(){
 
   const cat=cats.find(c=>c.key===settingsCat);
   const showAdv=!!setVal('show_advanced');
+/* python-only { the Python shows every setting; the port only those that do something
   const fields=cat.fields.filter(f=>showAdv||!f.advanced);
   const hidden=cat.fields.length-fields.length;
+} python-only */
+  // rust-only {
+  const useful=cat.fields.filter(doesSomething);
+  const fields=useful.filter(f=>showAdv||!f.advanced);
+  const hidden=useful.length-fields.length;
+  // } rust-only
 
   let body;
   if(cat.key==='share'){
@@ -1845,6 +1853,12 @@ function renderSettings(){
   if(data.stats.one_program) oneProgramNeeds(setPanel); // rust-only
 }
 // rust-only {
+// A setting that does nothing is not shown: one for a part this version does
+// not have (retired), or one that needs another set some way (only_with: the
+// OCR reader's own options).
+function doesSomething(f){
+  return !f.retired && Object.entries(f.only_with||{}).every(([k,v])=>setVal(k)===v);
+}
 // In sc-watch the watcher and the page are one program (stats.one_program,
 // and one_program in a save's answer): saving a watcher setting restarts
 // the watcher by itself, and the page's own two (port, browser) apply when
@@ -1890,6 +1904,7 @@ setPanel.addEventListener('change', async ev=>{
     if(j.one_program) say(`saved ${f?f.label.toLowerCase():key} = ${choiceText(f,shown)}`+oneProgramNote(f)); // rust-only
     // Re-render only when the change alters what the form shows.
     applyTileSize();
+    if(key==='reader') renderSettings(); // rust-only
     if(key==='show_advanced'){ renderSettings(); }
     else{
       const row=el.closest('.setrow');
@@ -2330,6 +2345,7 @@ function viewList(){
 function viewOn(name){ return !!(view && view.name===name && !settingsOpen && !orgsOpen); }
 
 function setView(name, arg){
+  auditPicked.clear(); auditDisarm(); // rust-only
   view=name ? {name, arg: arg||''} : null;
   if(name){
     if(settingsOpen){ settingsOpen=false; fSettings.setAttribute('aria-pressed','false'); }
@@ -2363,7 +2379,88 @@ function renderViewBar(shown){
       no longer stored — "Delete old capture frames" in settings clears
       ${gone===1?'it':'them'}</span>`:''}
     <button class="filter" id="audit-done">show everyone</button>`;
+  auditClearBar(all, shown); // rust-only
 }
+// rust-only {
+// Clearing the audit queue many reads at a time: a select button on each
+// tile, and "clear selected" and "clear all" in the bar. A cleared read is a
+// dismissed one: the record stays as it was and the pictures go, so clearing
+// all takes a second click. That click clears what the first one counted - a
+// read that came in between was not seen, and stays.
+const auditPicked=new Set();         // the players selected
+let auditArmed=null, auditTimer=0;   // {what, label} while "clear all" asks
+
+function auditPick(el, c){
+  if(!viewOn('audits')||!(c.audits||[]).length) return;
+  const on=auditPicked.has(c.handle);
+  const b=document.createElement('button');
+  b.className='auditpick'; b.dataset.handle=c.handle;
+  b.setAttribute('aria-pressed', on);
+  b.textContent=on?'✓ selected':'select';
+  el.classList.toggle('picked', on);
+  el.querySelector('.auditbtn').after(b);
+}
+function auditIds(list){ return list.flatMap(c=>c.audits.map(a=>a.id)); }
+function auditDisarm(){ clearTimeout(auditTimer); auditArmed=null; }
+
+function auditClearBar(all, shown){
+  for(const h of auditPicked) if(!all.some(c=>c.handle===h)) auditPicked.delete(h);
+  if(!all.length) auditDisarm();
+  const picked=auditIds(all.filter(c=>auditPicked.has(c.handle))).length;
+  const some=shown<all.length;       // the search box hides the others
+  const n=some ? auditIds(auditShown(all)).length : data.stats.audits;
+  const box=document.createElement('span');
+  box.className='aud-clear';
+  box.innerHTML=
+    (picked?`<button class="filter" data-clear="picked">clear selected (${picked})</button>`:'')+
+    (n&&all.length?`<button class="filter${auditArmed?' armed':''}" data-clear="all">${auditArmed
+       ? esc(auditArmed.label) : some?`clear shown (${n})`:`clear all (${n})`}</button>`:'');
+  const done=document.getElementById('audit-done');
+  done.replaceWith(box); box.append(done);
+}
+function auditShown(all){
+  const on=new Set([...grid.querySelectorAll('.tile')].map(t=>t.dataset.handle));
+  return all.filter(c=>on.has(c.handle));
+}
+async function auditClear(what){
+  try{
+    const j=await post('/api/audit/clear', what);
+    if(!j.ok) throw new Error(j.error||'nothing cleared');
+    say(`${j.cleared} read${j.cleared===1?'':'s'} cleared — the records are as they were`);
+    await poll();
+  }catch(e){ say('failed: '+e.message); }
+}
+viewBar.addEventListener('click', ev=>{
+  const b=ev.target.closest('[data-clear]');
+  if(!b||!viewReady()) return;
+  const all=viewList();
+  if(b.dataset.clear==='picked'){
+    const ids=auditIds(all.filter(c=>auditPicked.has(c.handle)));
+    auditPicked.clear(); auditDisarm();
+    auditClear({ids});
+    return;
+  }
+  if(auditArmed){
+    const {what}=auditArmed;
+    auditDisarm();
+    auditClear(what);
+    return;
+  }
+  const some=auditShown(all), hides=some.length<all.length;
+  const n=hides ? auditIds(some).length : data.stats.audits;
+  auditArmed={label:`clear ${n} and their pictures? click again`,
+    what:hides ? {ids:auditIds(some)} : {newest:Math.max(...auditIds(all))}};
+  auditTimer=setTimeout(()=>{ auditArmed=null; render(); }, ARM_MS);
+  render();
+});
+grid.addEventListener('click', ev=>{
+  const b=ev.target.closest('.auditpick');
+  if(!b) return;
+  const h=b.dataset.handle;
+  if(!auditPicked.delete(h)) auditPicked.add(h);
+  render();
+});
+// } rust-only
 
 // The reports view: everyone with a report, most reports first - yours and
 // each org mate's, chosen with the chips.
@@ -2511,6 +2608,7 @@ function renderStats(){
   renderKeyBar();
   renderOldBar();
   renderMining(s.mining); // rust-only
+  renderTracking(s.tracking); // rust-only
   s_pending.parentElement.style.color=s.pending?'var(--amber)':'';
 }
 // rust-only { - lines marked so are this port's own; without them the page
@@ -2536,6 +2634,19 @@ function renderMining(m){
     (m.key ? m.key+' pauses it and starts it again.' : 'No pause key: it runs all the time.')+
     '\nClick for its settings.';
 }
+// The always-on reading's, sent only while its key is set.
+function renderTracking(t){
+  s_trackingWrap.hidden=!t;
+  if(!t) return;
+  s_tracking.textContent=(t.on?'on':'off')+(t.problem?' · no key':'');
+  s_trackingWrap.style.color=t.problem?'var(--amber)':t.on?'var(--cyan)':'';
+  s_trackingWrap.title='The always-on reading. '+
+    (t.on ? 'Each new contact is read as it appears.'
+          : 'Off: a read happens when you press the read key.')+'\n'+
+    (t.problem ? 'Its key cannot be used: '+t.problem+'.'
+               : t.key+(t.on?' stops it.':' starts it.'))+
+    '\nClick for its settings.';
+}
 
 // } rust-only
 
@@ -2555,10 +2666,14 @@ const s_players=document.getElementById('s-players'),
 // rust-only {
 const s_mining=document.getElementById('s-mining'),
       s_miningWrap=document.getElementById('s-mining-wrap');
-s_miningWrap.onclick=()=>{
-  settingsCat='mining';
+const s_tracking=document.getElementById('s-tracking'),
+      s_trackingWrap=document.getElementById('s-tracking-wrap');
+function openSettings(cat){
+  settingsCat=cat;
   if(!settingsOpen) fSettings.onclick(); else renderSettings();
-};
+}
+s_miningWrap.onclick=()=>openSettings('mining');
+s_trackingWrap.onclick=()=>openSettings('capture');
 // } rust-only
 
 async function poll(){

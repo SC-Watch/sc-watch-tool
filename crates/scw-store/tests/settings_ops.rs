@@ -165,6 +165,38 @@ fn settings_match_settings_py() {
     {
         bad.push("a RUST_ONLY key is not in the schema".into());
     }
+    // The always-on key sits beside the trigger, off by default.
+    let capture: Vec<&Value> = cats[0]["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| &f["key"])
+        .collect();
+    if capture[..3] != ["trigger", "auto_key", "key"] || settings::defaults()["auto_key"] != "off" {
+        bad.push(format!("the always-on key: {capture:?}"));
+    }
+    // What the page leaves out names settings and choices there are.
+    for f in cats
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|c| c["fields"].as_array().unwrap())
+    {
+        for (k, v) in f["only_with"].as_object().into_iter().flatten() {
+            let on = settings::field(k);
+            if !on.is_some_and(|on| on.choices.iter().any(|c| v == c.as_str())) {
+                bad.push(format!(
+                    "{}: only with {k} = {v}, which is no choice",
+                    f["key"]
+                ));
+            }
+        }
+        for c in f["retired_choices"].as_array().into_iter().flatten() {
+            if !f["choices"].as_array().unwrap().contains(c) || f["default"] == *c {
+                bad.push(format!("{}: cannot retire the choice {c}", f["key"]));
+            }
+        }
+    }
     // The port's words for settings.py's fields: only the words. Every
     // other part of the field is settings.py's, and a choice has one label
     // per stored value.
@@ -178,7 +210,7 @@ fn settings_match_settings_py() {
             .unwrap();
         let theirs = settings::python_field(k).unwrap();
         for (name, v) in theirs.as_object().unwrap() {
-            if name != "help" && ours[name] != *v {
+            if name != "help" && name != "label" && ours[name] != *v {
                 bad.push(format!("{k}: the port changed {name}, not only words"));
             }
         }

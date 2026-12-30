@@ -103,6 +103,8 @@ const POSTS: &[&str] = &[
     "/api/report/delete",
     "/api/audit/confirm",
     "/api/audit/dismiss",
+    // Not in the Python: many at once.
+    "/api/audit/clear",
     "/api/settings",
     "/api/maintenance",
     "/api/lookup",
@@ -521,6 +523,23 @@ impl Ui {
             "/api/audit/dismiss" => {
                 let id = py_int(p.get("id"), 0)?;
                 one("dismissed", json!(db.dismiss_audit(id).map_err(db_err)?))
+            }
+            "/api/audit/clear" => {
+                let n = match (p.get("ids"), p.get("newest")) {
+                    (Some(Value::Array(ids)), None) => {
+                        let ids: Option<Vec<i64>> = ids.iter().map(Value::as_i64).collect();
+                        let ids = ids.ok_or_else(|| value_err("ids: numbers only".into()))?;
+                        db.dismiss_audits(&ids)
+                    }
+                    (None, Some(newest)) => {
+                        let newest = newest
+                            .as_i64()
+                            .ok_or_else(|| value_err("newest: a number".into()))?;
+                        db.dismiss_audits_up_to(newest)
+                    }
+                    _ => return Err(value_err("either ids or newest".into())),
+                };
+                one("cleared", json!(n.map_err(db_err)?))
             }
             "/api/report/delete" => {
                 let id = py_int(p.get("id"), 0)?;

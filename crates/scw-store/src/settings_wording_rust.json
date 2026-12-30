@@ -7,23 +7,75 @@
   ]
  },
  "reader": {
-  "help": "Who finds and reads the name plates. 'iris' (the default) is IRIS's finder and per-letter reader, ported from github.com/Niteb1rd/IRIS (GPL-3.0): about ten times faster than OCR. Focused reads are off with it - they exist to work around OCR's limits - so the focus and dual keys do a full read. 'ocr' is the legacy reader, sc-watch's own pipeline from before 0.3.0, for when IRIS reads nothing: with Star Citizen's own HDR option on, its glow joins the letters IRIS needs apart. Slower - about a second a frame - with focused and wide + centre reads. There is no 'iris+ocr' in this version: OCR never stands in for a plate IRIS refused, and a saved 'iris+ocr' reads as 'iris'. Chat reads use OCR whatever this says.",
+  "help": "Who finds and reads the name plates. 'iris' (the default) is IRIS's finder and per-letter reader, ported from github.com/Niteb1rd/IRIS (GPL-3.0): about ten times faster than OCR. The focused and wide + centre reads and their keys are off with it: they exist to work around OCR's limits. 'ocr' is the legacy reader, sc-watch's own pipeline from before 0.3.0, for when IRIS reads nothing: with Star Citizen's own HDR option on, its glow joins the letters IRIS needs apart. Slower - about a second a frame - with focused and wide + centre reads and settings of its own, which this page shows only with it. Chat reads use OCR whatever this says.",
   "choice_labels": [
    "ocr - legacy, for the game's own HDR",
    "iris+ocr - reads as iris",
    "iris"
+  ],
+  "retired_choices": [
+   "iris+ocr"
   ]
  },
  "gate": {
-  "help": "With the 'ocr' reader: require a range line to look like a range before trusting the pair."
+  "help": "With the 'ocr' reader: require a range line to look like a range before trusting the pair.",
+  "only_with": {
+   "reader": "ocr"
+  }
  },
  "haze": {
-  "help": "With the 'ocr' reader: adds a fourth, brighter locator pass. Helps against a bright planet surface; finds more junk in space."
+  "help": "With the 'ocr' reader: adds a fourth, brighter locator pass. Helps against a bright planet surface; finds more junk in space.",
+  "only_with": {
+   "reader": "ocr"
+  }
  },
  "dim_range_retry": {
-  "help": "With the 'ocr' reader: turn this on if you can plainly see contact names that are never reported. On some displays the range line under a name renders dimmer than the name, so the name is found and the contact is thrown away for having no range. This re-reads the strip underneath. It costs roughly 1.5s per read and finds nothing at all on a display that does not have the problem, which is why it is off by default."
+  "help": "With the 'ocr' reader: turn this on if you can plainly see contact names that are never reported. On some displays the range line under a name renders dimmer than the name, so the name is found and the contact is thrown away for having no range. This re-reads the strip underneath. It costs roughly 1.5s per read and finds nothing at all on a display that does not have the problem, which is why it is off by default.",
+  "only_with": {
+   "reader": "ocr"
+  }
  },
  "focus_mask": {
-  "help": "With the 'ocr' reader: run the brightness mask on focused reads instead of sending the crop straight to OCR. Slower, and only occasionally better."
+  "help": "With the 'ocr' reader: run the brightness mask on focused reads instead of sending the crop straight to OCR. Slower, and only occasionally better.",
+  "only_with": {
+   "reader": "ocr"
+  }
+ },
+ "focus_key": {
+  "only_with": {
+   "reader": "ocr"
+  }
+ },
+ "dual_key": {
+  "only_with": {
+   "reader": "ocr"
+  }
+ },
+ "dual_on_read": {
+  "only_with": {
+   "reader": "ocr"
+  }
+ },
+ "focus_size": {
+  "only_with": {
+   "reader": "ocr"
+  }
+ },
+ "opencv_threads": {
+  "retired": true
+ },
+ "trigger": {
+  "help": "What starts a read. 'key': pressing the read key. 'auto': sc-watch watches the screen all the time and reads each new contact as it appears. The always-on key switches between the two while you play; this is the one it starts with."
+ },
+ "hz": {
+  "label": "Always-on rate",
+  "help": "With the always-on reading: how many times a second the screen is searched for a new contact. More notices one a little sooner and costs more CPU. It has nothing to do with the keys, which are looked at far more often."
+ },
+ "radius": {
+  "label": "Same-contact radius",
+  "help": "With the always-on reading: a label within this many pixels of where a contact was last seen is that contact, not a new one to read."
+ },
+ "expire": {
+  "help": "With the always-on reading: how long a contact that left the screen is remembered. One that comes back later than this is read again."
  }
 }

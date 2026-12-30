@@ -610,6 +610,40 @@ a different player. Eight stay short because their whole name had not yet
 been confirmed: a short read with no whole name before it is left as it
 is, as nothing can tell it is short.
 
+## The always-on key, the OCR reader's settings, clearing audits (this port only)
+
+The user's three wishes of 2026-12-30.
+
+- **`auto_key`** (Capture, after Trigger; default off; its place comes from
+  `into`/`after` in `settings_schema_rust.json`) switches between the two
+  loops watch.py chooses from once, at the start: `run_auto` and `run_keys`.
+  Each ends with `Next::Switch`, and `Session::run` goes on with the other
+  one, says "tracking on" / "tracking off", logs an `always_on` event and
+  writes the state to the board (`stats.tracking`, the header's "tracking").
+  Nothing is saved: Trigger stays what sc-watch starts with. Started again,
+  the tracker is new, so everyone on the screen is read, while the announcer
+  is kept and does not repeat itself. A stop during the always-on read delay
+  drops that read. With the key off, both loops sleep and poll exactly as
+  watch.py's do (`session_ops` compares the clock to the last bit).
+- **The switch keys have a thread of their own** (`live::Switches`, every
+  10 ms, with an input of its own): this key and the mining overlay's were
+  looked at between frames, and a tap shorter than a frame's search or read
+  was lost. Two presses before a look undo each other. The read keys stay as
+  they were: they queue.
+- **A setting that does nothing is not on the page.** `only_with` in
+  `settings_wording_rust.json` names what a field needs (the OCR reader's own
+  options: `focus_key`, `dual_key`, `dual_on_read`, `focus_size`,
+  `focus_mask`, `gate`, `dim_range_retry`, `haze`), `retired` one that
+  nothing reads any more (`opencv_threads`), `retired_choices` a choice that
+  only old files hold (`iris+ocr`). They stay in the schema, in settings.json
+  and on the command line. With the IRIS reader the focused and wide + centre
+  keys are not bound: they did a full read. `hz` and `radius` got the names of
+  what they do; settings.py calls them the key poll rate and the pairing
+  radius.
+- **`/api/audit/clear`** drops many audits at once, each as "dismiss" does:
+  `{"ids": [...]}`, or `{"newest": id}` for all up to that one - what the page
+  had counted when it asked, orphans included, and nothing raised since.
+
 ## The mining overlay (phase 2a) - the plan
 
 IRIS's mining reader, ported the way its name reader was: its own C# is

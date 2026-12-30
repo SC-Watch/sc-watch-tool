@@ -249,3 +249,19 @@ fn watch_parts_match_watch_py() {
     let _ = std::fs::remove_dir_all(&dir);
     assert!(bad.is_empty(), "{} differ\n{}", bad.len(), bad.join("\n"));
 }
+
+/// This port only: the always-on key takes what the read keys take, and is
+/// refused, with the reason, where it is one of them.
+#[test]
+fn the_always_on_key_is_its_own() {
+    use scw_watch::config::parse_switch;
+    let binds = parse_bindings("0", "off", "off", "ctrl+8", true, &NoDevices).unwrap();
+    let ok = parse_switch("f9", &binds, &NoDevices).unwrap();
+    assert_eq!(ok.tokens.len(), 1);
+    let combined = parse_switch("ctrl+f9", &binds, &NoDevices).unwrap();
+    assert_eq!(combined.tokens.len(), 2);
+    let why = |spec: &str| parse_switch(spec, &binds, &NoDevices).err().unwrap();
+    assert_eq!(why("0"), "it is the read key as well");
+    assert_eq!(why("ctrl+8"), "it is the chat key as well");
+    assert!(!why("nosuchkey").is_empty());
+}
