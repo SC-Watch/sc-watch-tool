@@ -10,6 +10,36 @@ Windows and Linux.
 
 ---
 
+## New in 0.6.2
+
+**A picked name stays in the audit box.** The window is drawn again whenever
+new reads come in, and that emptied the box between picking a name and
+pressing **confirm**. What you picked or typed now stays, and a click no
+longer gets lost when new reads arrive in the middle of it.
+
+**The chat key no longer misses a quick press.** With the always-on trigger it
+was only looked at between reads, and each new contact's read takes a second:
+in a busy place a tap was missed more often than not. It is listened to all
+the time now, and a press during a read reads the chat right after it. If the
+key is on a joystick whose number is not there, the console says so, and the
+session log names the sticks.
+
+**Less junk among the names**, tuned on twelve sessions' logs (37,731 reads):
+
+- An abandoned ship's serial that lost its first letter, or has a strange
+  sign before it, is a serial, not a player.
+- A label read only in part - `WRECKA`, `ORIGI` - is no contact when one frame
+  alone read it so. A player really called that is read alike by two frames,
+  and stays.
+- `_STARWEAVER` or `TARWEAVER`, read by one frame, is `STARWEAVER` when that
+  name has been read well three times this session.
+- A name cut short just before the whole name was read becomes a sighting of
+  the whole name, and leaves the audit queue.
+
+Run over those logs again, that raises half the audits, 176 instead of 352, and
+every name read well is still there. A handle on one of your own lists always counts as a
+player.
+
 ## New in 0.6.1
 
 **The OCR reader's settings have a tab of their own**, **Settings → OCR
@@ -754,9 +784,11 @@ voting, database work or lookup happens.
 The same goes for the stars, planets, moons, creatures, minerals and plants
 the HUD labels over a distance line - `DAYMAR`, `QUANTAINIUM` and so on, a
 word list taken from IRIS. Whole words only, so a handle that merely starts
-with one is a player. And if a handle on one of your own lists - a report, a
-watchlist entry, a flagged org's roster - is one of those words, it is
-reported anyway.
+with one is a player. The start of one (`BEXALI`), and a few words a player
+could choose (`ANVIL`, `ORIGIN`), are discarded only when a single frame of
+the burst read them: two frames that agree make a player. And if a handle on
+one of your own lists - a report, a watchlist entry, a flagged org's roster -
+is one of those words, it is reported anyway.
 
 ### Audio
 
@@ -866,7 +898,7 @@ deletes anything shows you what it would do before it does it.
 
 | setting | default | what it does |
 |---|---|---|
-| **Complete short reads** | `300 s` | About one read in twenty stops early in a name. A burst's name that is the start of a name confirmed (two votes or more) this many seconds ago or less becomes that name - announced, logged and looked up as it - when it has four letters or more, only one name fits, and the short name is not somebody's own (on your lists, or an account RSI confirmed). `0` turns it off. |
+| **Complete short reads** | `300 s` | About one read in twenty stops early in a name. A burst's name that is the start of a name confirmed (two votes or more) this many seconds ago or less becomes that name - announced, logged and looked up as it - when it has four letters or more, only one name fits, and the short name is not somebody's own (on your lists, or an account RSI confirmed). A short name read once, up to this many seconds before the whole one, becomes a sighting of it too. And a read one frame alone made, which differs from a name read well three times this session only by a strange sign at an end or a lost first letter or two, is that name. `0` turns all of it off. |
 
 ### Mining overlay
 

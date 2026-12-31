@@ -25,7 +25,7 @@ use scw_ocr::chat::{ChatLine, Place};
 use scw_rsi::Clock;
 use scw_store::json::{py_repr, py_repr_str};
 use scw_store::reputation::Database;
-use scw_vision::names::vote::{Resolved, resolve};
+use scw_vision::names::vote::Resolved;
 use scw_vision::pipeline::{Burst, Contact};
 use scw_vision::{Image, Rect};
 
@@ -291,6 +291,9 @@ pub struct Parts {
     pub stop: Arc<AtomicBool>,
 }
 
+/// Labels the readers read a part of, each with the label.
+type Labels = Vec<(Resolved, String)>;
+
 /// One burst's working state, from the first frame to the final tally.
 struct BurstState {
     now: f64,
@@ -411,14 +414,46 @@ impl Session {
         }
     }
 
-    /// The burst's contacts so far, short reads of names seen lately
-    /// completed - never a read that is somebody's own name.
-    fn resolved(&self, b: &BurstState) -> (Vec<Resolved>, Vec<Completed>) {
-        self.recent.complete_all(
-            resolve(&b.tally.accumulated, self.opts.min_votes),
-            b.now,
-            &|name| self.somebody(name),
-        )
+    /// The burst's contacts so far, without the labels read in part (never
+    /// a name on the user's lists, one a burst confirmed, nor the start of
+    /// one seen lately); short reads of names seen lately completed - never
+    /// a read that is somebody's own name. And the labels, for the log.
+    fn resolved(&self, b: &BurstState) -> (Vec<Resolved>, Vec<Completed>, Labels) {
+        let (people, labels) = b.tally.people(self.opts.min_votes, &|name| {
+            self.recent.confirmed(name) > 0
+                || self.recent.lookup(name, b.now).is_some()
+                || self.listed(name)
+        });
+        let (people, completed) = self
+            .recent
+            .complete_all(people, b.now, &|name| self.somebody(name));
+        (people, completed, labels)
+    }
+
+    /// `name` was just confirmed: what one frame alone read of it shortly
+    /// before - its start, recorded as a contact and put to the user as a
+    /// doubtful read - becomes a sighting of it, and the question is
+    /// answered. Only a contact seen that once, never looked up and nobody
+    /// the user or RSI knows.
+    fn fold_short_reads(&mut self, name: &str, now: f64) {
+        for (short, before) in self.recent.short_reads_of(name, now) {
+            if self.somebody(&short) {
+                continue;
+            }
+            let Some(db) = self.p.db.as_ref() else {
+                continue;
+            };
+            if db.fold_short_read(&short, name).unwrap_or(false) {
+                self.p.log.event(
+                    "completed_later",
+                    &[
+                        ("read", json!(short)),
+                        ("name", json!(name)),
+                        ("before_s", json!((before * 10.0).round() / 10.0)),
+                    ],
+                );
+            }
+        }
     }
 
     /// Is `name` somebody's own: on the user's lists (a report, a watchlist
@@ -883,7 +918,18 @@ impl Session {
         }
 
         // Settled once at the end, on the burst's final vote counts.
-        let (final_, completed) = self.resolved(&b);
+        let (final_, completed, labels) = self.resolved(&b);
+        for (r, label) in &labels {
+            self.p.log.event(
+                "label",
+                &[
+                    ("read", json!(r.name)),
+                    ("label", json!(label)),
+                    ("votes", json!(r.votes)),
+                    ("range_km", json!(r.range_km)),
+                ],
+            );
+        }
         for c in &completed {
             self.p.log.event(
                 "completed",
@@ -914,6 +960,11 @@ impl Session {
         for r in &final_ {
             let completed = b.completed.iter().any(|c| c.name == r.name);
             self.recent.remember(r, completed, b.now);
+            if r.votes >= 2 && !completed {
+                self.fold_short_reads(&r.name, b.now);
+            } else if r.votes == 1 && !completed && self.opts.rsi_min_votes > 1 {
+                self.recent.read_once(&r.name, b.now);
+            }
         }
         let _ = self.p.sightings.flush();
         self.burst_audio(&final_);
@@ -1095,7 +1146,7 @@ impl Session {
     /// Announces what the burst knows so far; anything already said stays
     /// quiet.
     fn announce_so_far(&mut self, b: &mut BurstState) {
-        let (so_far, _) = self.resolved(b);
+        let (so_far, ..) = self.resolved(b);
         for r in so_far {
             if self.ignored(&r.name).is_some() {
                 continue;
@@ -1467,9 +1518,10 @@ impl Session {
     /// Continuous: the always-on scan notices new contacts, which are read.
     /// The chat key works here too (this port only: the Python's auto loop
     /// listens to no key), looked at every 20 ms while the loop waits for
-    /// its next frame, as often as the key loop looks - a press caught then
-    /// reads the chat on the next frame; the other keys do nothing here. The
-    /// always-on key ends it: the key loop's turn.
+    /// its next frame, as often as the key loop looks - a press caught then,
+    /// or by the key's own listener during a read, reads the chat on the next
+    /// frame; the other keys do nothing here. The always-on key ends it: the
+    /// key loop's turn.
     fn run_auto(&mut self, deadline: Option<f64>) -> Result<Next, Stop> {
         let interval = 1.0 / self.opts.hz;
         let chat_key = self.p.keys.modes().iter().position(|m| *m == Mode::Chat);

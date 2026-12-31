@@ -80,6 +80,27 @@ impl Binding {
             .collect()
     }
 
+    /// Joystick parts with no such stick, or no such button on it, now -
+    /// by number too, which [`Self::missing`] takes on trust as the Python
+    /// does.
+    pub fn absent(&self) -> Vec<String> {
+        let there = |t: &Token| match t {
+            Token::Key(_) => true,
+            Token::Joy { button, .. } => t.resolve(&self.devs).is_some_and(|i| {
+                self.devs
+                    .iter()
+                    .any(|d| d.index == i && *button <= d.buttons)
+            }),
+        };
+        let gone = self.tokens.iter().filter(|t| !there(t));
+        gone.map(Token::label).collect()
+    }
+
+    /// Has it a joystick button?
+    pub fn on_a_stick(&self) -> bool {
+        self.tokens.iter().any(|t| matches!(t, Token::Joy { .. }))
+    }
+
     fn refresh_devices(&mut self, state: &dyn InputState) {
         if self.devs_checked.elapsed() > DEVICES_EVERY {
             self.devs = state.devices();
@@ -223,6 +244,11 @@ mod tests {
             b.missing().is_empty(),
             "joy3 by index is not checked against the list"
         );
+        assert_eq!(b.absent(), ["joy3.b1"]);
+        assert!(b.on_a_stick());
+        let there = Binding::new("rctrl+joy0.b32", &fake).unwrap();
+        assert!(there.absent().is_empty());
+        assert!(!Binding::new("rctrl", &fake).unwrap().on_a_stick());
         let mut c = Binding::new("vid1234:5678.b2", &fake).unwrap();
         assert_eq!(c.missing(), vec!["vid1234:5678.b2".to_string()]);
         assert!(!c.held(&fake));

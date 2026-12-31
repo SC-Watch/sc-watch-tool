@@ -51,10 +51,41 @@ fn damaged_serials_are_serials() {
     }
 }
 
+/// A serial whose start is lost or has strange signs before it, and a
+/// turret's label: the logs' most common junk among the names.
+#[test]
+fn serials_without_their_start_are_serials() {
+    for (raw, kind) in [
+        ("P-9695-PW", "ship_serial"),    // its first letter lost
+        ("9695-PW", "ship_serial"),      // ... and its second
+        ("_SP-9695-PW", "ship_serial"),  // an underscore before it
+        ("__SP-9695-PW", "ship_serial"), // ... or two
+        ("5SP-9695-PW", "ship_serial"),  // a strange sign
+        ("SPSP-9695-PW", "ship_serial"), // its start read twice
+        ("FOS-M6TURRET", "world_label"),
+        ("AOD-LXTURRET", "world_label"),
+        ("SITE", "world_label"),
+        ("Container", "world_label"),
+    ] {
+        assert_eq!(classify_name(raw).0.as_str(), kind, "{raw}");
+        assert_eq!(classify_name_as_python(raw).0.as_str(), "player", "{raw}");
+    }
+}
+
 /// ...and nothing handle-shaped is caught by it.
 #[test]
 fn handles_are_not_damaged_serials() {
     for raw in [
+        "OTTER-9695-PW", // more than a serial and strange signs
+        "OTTER9695-PW",  // no hyphen before the number
+        "Otter-96-PW",   // too few digits
+        "OTT-96O5-PW",   // a letter among them
+        "OTT-9695-PWX",  // a longer end
+        "TURRET",
+        "TOP-TURRET", // a word, not a code
+        "MYTURRET",
+        "WEBSITE",
+        "CONTAINER7",
         "AB-SOLO-XY",  // no real digits in the block
         "AB-SO1O-XY",  // one real digit is not enough
         "Mike1234-JR", // too long for a serial
@@ -131,6 +162,7 @@ fn burst_vote() {
                 range_km: r[1].as_f64().unwrap(),
                 cx: r[2].as_f64().unwrap(),
                 cy: r[3].as_f64().unwrap(),
+                frame: 0,
             })
             .collect();
         let clusters: Vec<Vec<String>> = vote::cluster(&readings)

@@ -4,6 +4,8 @@
 
 pub mod vote;
 
+use vote::MIN_PREFIX;
+
 /// What a raw read turned out to be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NameKind {
@@ -16,7 +18,7 @@ pub enum NameKind {
     /// The game's UNKNOWN label, however it was read.
     UnknownContact,
     /// A place, creature, mineral or HUD marker ([`NON_PLAYER_WORDS`], and
-    /// in this port [`IRIS_22_WORDS`]).
+    /// in this port [`IRIS_22_WORDS`] and [`LOGGED_WORDS`]).
     WorldLabel,
     /// Nothing usable.
     Unreadable,
@@ -146,10 +148,72 @@ pub const IRIS_22_WORDS: [(&str, &str); 9] = [
     ),
 ];
 
-/// A label that is not a person, by the port's words: the Python's and
-/// IRIS 2.2's.
+/// Labels neither list has, met in a player's session logs (twelve sessions,
+/// 37,731 bursts) again and again, read whole and by two frames or three:
+/// what a salvager's screen says beside the wrecks - this port only.
+pub const LOGGED_WORDS: [(&str, &str); 2] = [
+    ("item", "CONTAINER MATERIALS CONSTRUCTION"),
+    ("place", "SITE"),
+];
+
+/// Labels the readers mostly read a part of: makers' names before a ship's
+/// model (ORIGIN before M80), companies before a depot's name, WRECKAGE.
+/// Words a player could choose - ANVIL and ORIGIN are left out of
+/// [`IRIS_22_WORDS`] for that - so they say something only of a read one
+/// frame made: see [`cut_label`]. In the logs one frame alone read them, or
+/// their start, 145 times, and two frames together once; a player's name is
+/// read by two frames or more in almost three bursts of four.
+pub const DOUBTFUL_WORDS: &str = "ANVIL ORIGIN AEGIS KRUGER COVALEX SHUBIN RAYARI WRECKAGE";
+
+/// A label that is not a person, by the port's words: the Python's, IRIS
+/// 2.2's and those met in logs.
 pub fn is_world_label(s: &str) -> bool {
-    is_world_label_as_python(s) || words_hold(&IRIS_22_WORDS, s)
+    is_world_label_as_python(s) || words_hold(&IRIS_22_WORDS, s) || words_hold(&LOGGED_WORDS, s)
+}
+
+/// The label a read is a part of, when one frame alone read it so: the start
+/// of one of the [`DOUBTFUL_WORDS`] (four letters or more, the whole word
+/// too), a label of six letters or more without its last or its last two
+/// (BEXALI), or a label between dashes and underscores that are not its own
+/// (_WRECKAGE). Only for a read one frame made: a player called ANVIL is
+/// read so by the next frame as well, and stays.
+pub fn cut_label(read: &str) -> Option<&'static str> {
+    let bare = read.trim_matches(['_', '-']);
+    if bare.len() < MIN_PREFIX || !bare.is_ascii() {
+        return None;
+    }
+    let doubtful = DOUBTFUL_WORDS.split(' ').find(|w| w.starts_with(bare));
+    doubtful.or_else(|| {
+        labels().find(|w| {
+            w.len() >= 6
+                && (*w == bare
+                    || (bare.len() >= 5 && w.len() <= bare.len() + 2 && w.starts_with(bare)))
+        })
+    })
+}
+
+/// Is `read` the label `label` with letters lost at one end, or with one
+/// strange sign before it? For a burst whose other frames read the label
+/// itself on the same plate. Never when the label begins the read: a label
+/// can be the start of a player's name, read short (DIAMOND of DIAMONDBACK).
+pub fn part_of_label(read: &str, label: &str) -> bool {
+    if read.len() < MIN_PREFIX || !read.is_ascii() || read == label {
+        return false;
+    }
+    if read.len() < label.len() {
+        return label.starts_with(read) || (label.ends_with(read) && label.len() <= read.len() + 2);
+    }
+    read.trim_matches(['_', '-']) == label
+        || (label.len() >= 7 && read.len() == label.len() + 1 && read.ends_with(label))
+}
+
+/// Every label the port knows.
+fn labels() -> impl Iterator<Item = &'static str> {
+    NON_PLAYER_WORDS
+        .iter()
+        .chain(&IRIS_22_WORDS)
+        .chain(&LOGGED_WORDS)
+        .flat_map(|(_, words)| words.split(' '))
 }
 
 /// By the Python's words alone ([`NON_PLAYER_WORDS`]).
@@ -238,6 +302,44 @@ fn damaged_serial(s: &[u8]) -> bool {
         && block.iter().all(digit_like)
 }
 
+/// A serial with something lost or added before its number - not in the
+/// Python. The readers lose the first letter (P-9695-PW), both (9695-PW),
+/// or put strange signs before it (_SP-9695-PW, HXSP-9695-PW). What is left
+/// is the serial's second half, `-dddd-XX`, whole: four digits and nothing
+/// read as a digit, at most four signs and a hyphen before it. Not two:
+/// that is a serial's own length, nothing lost or added, and
+/// [`damaged_serial`]'s to tell (A1-2345-CD is a player).
+/// In twelve sessions' logs that is 32 spellings, 27 of them read by one
+/// frame only; those RSI was asked about, it did not know; and no player's
+/// name there has that shape.
+fn stray_serial(s: &str) -> bool {
+    let b = s.as_bytes();
+    let Some(at) = b.len().checked_sub(7) else {
+        return false;
+    };
+    let (head, tail) = b.split_at(at);
+    s.is_ascii()
+        && head.len() <= 5
+        && head.len() != 3
+        && head.last().is_none_or(|&c| c == b'-')
+        && tail[..4].iter().all(u8::is_ascii_digit)
+        && tail[4] == b'-'
+        && tail[5..]
+            .iter()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+}
+
+/// A turret's label, its code and the word run together: FOS-M6 TURRET.
+fn turret(s: &str) -> bool {
+    s.strip_suffix("TURRET").is_some_and(|code| {
+        let c = code.as_bytes();
+        (6..=8).contains(&c.len())
+            && c[..3].iter().all(u8::is_ascii_uppercase)
+            && c[3] == b'-'
+            && c[4..].iter().all(u8::is_ascii_alphanumeric)
+    })
+}
+
 /// `^[A-Za-z0-9_-]{3,40}$`.
 fn handle(s: &str) -> bool {
     (3..=40).contains(&s.len())
@@ -262,13 +364,14 @@ pub fn classify_name(raw: &str) -> (NameKind, Option<String>) {
 }
 
 /// [`classify_name`] exactly as sc_detector.classify_name: without the
-/// damaged-serial rule and IRIS 2.2's words. For checking the port against
-/// the Python.
+/// port's own serial rules and words. For checking the port against the
+/// Python.
 pub fn classify_name_as_python(raw: &str) -> (NameKind, Option<String>) {
     classify(raw, false)
 }
 
-/// `port`: the port's own rules - damaged serials, IRIS 2.2's words.
+/// `port`: the port's own rules - damaged serials, IRIS 2.2's words, and
+/// what the logs showed: serials without their start, a few labels.
 fn classify(raw: &str, port: bool) -> (NameKind, Option<String>) {
     let s = raw.trim_matches(is_space);
     if s.is_empty() {
@@ -279,7 +382,10 @@ fn classify(raw: &str, port: bool) -> (NameKind, Option<String>) {
     }
     let upper = s.to_uppercase();
     let s = upper.trim_matches(|c| END_PUNCTUATION.contains(c));
-    if ship_serial(s) || partial_serial(s) || (port && damaged_serial(s.as_bytes())) {
+    if ship_serial(s)
+        || partial_serial(s)
+        || (port && (damaged_serial(s.as_bytes()) || stray_serial(s)))
+    {
         return (NameKind::ShipSerial, Some(s.to_string()));
     }
     if !handle(s) {
@@ -288,7 +394,7 @@ fn classify(raw: &str, port: bool) -> (NameKind, Option<String>) {
     if is_unknown_label(s) {
         return (NameKind::UnknownContact, Some(s.to_string()));
     }
-    if is_world_label_as_python(s) || (port && is_world_label(s)) {
+    if is_world_label_as_python(s) || (port && (is_world_label(s) || turret(s))) {
         return (NameKind::WorldLabel, Some(s.to_string()));
     }
     (NameKind::Player, Some(s.to_string()))
@@ -354,6 +460,53 @@ mod tests {
             .map(|(_, w)| w.split(' ').count())
             .sum();
         assert_eq!(n, 301);
+    }
+
+    #[test]
+    fn a_label_read_in_part_is_told_by_its_letters() {
+        for (read, label) in [
+            ("ANVIL", "ANVIL"),
+            ("ORIG", "ORIGIN"),
+            ("COVA", "COVALEX"),
+            ("WREC", "WRECKAGE"),
+            ("_WRECKAGE", "WRECKAGE"),
+            ("BEXALI", "BEXALITE"),
+            ("TITANIU", "TITANIUM"),
+            ("CONTAIN", "CONTAINER"),
+        ] {
+            assert_eq!(cut_label(read), Some(label), "{read}");
+        }
+        for read in [
+            "ANVILHEAD", // more than the label
+            "ORI",       // too short to say
+            "BEXAL",     // three letters short
+            "GOL",
+            "LEVS",
+            "STARWEAVER_9",
+        ] {
+            assert_eq!(cut_label(read), None, "{read}");
+        }
+        for w in DOUBTFUL_WORDS.split(' ') {
+            assert_eq!(w, w.to_uppercase());
+            assert!(
+                !is_world_label(w) || w == "WRECKAGE",
+                "{w} is a label anyway"
+            );
+        }
+    }
+
+    #[test]
+    fn a_name_that_begins_with_a_label_is_no_part_of_it() {
+        assert!(part_of_label("LORV", "LORVILLE"));
+        assert!(part_of_label("ORVILLE", "LORVILLE"));
+        assert!(part_of_label("_LORVILLE", "LORVILLE"));
+        assert!(part_of_label("1LORVILLE", "LORVILLE"));
+        assert!(!part_of_label("LORVILLE2", "LORVILLE"), "a name read short");
+        assert!(!part_of_label("DIAMONDBACK", "DIAMOND"));
+        assert!(!part_of_label("BGOLD", "GOLD"), "a short label says little");
+        assert!(!part_of_label("VILLE", "LORVILLE"), "three letters gone");
+        assert!(!part_of_label("LOR", "LORVILLE"));
+        assert!(!part_of_label("LORVILLE", "LORVILLE"));
     }
 
     #[test]

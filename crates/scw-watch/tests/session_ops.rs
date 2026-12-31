@@ -1082,6 +1082,18 @@ fn the_auto_loop_listens_for_the_chat_key_while_it_waits() {
 /// a whole name, frame 3 the start of it and frame 4 nothing; short reads
 /// completed from names seen in the last `window` seconds.
 fn short_read_session(root: &Path, rec: &R, window: f64) -> Session {
+    let frames = [
+        &[("STARWEAVER_9", 2.0)][..],
+        &[("STARWEAVER_9", 2.0)],
+        &[("STARWE", 2.1)],
+        &[],
+    ];
+    scripted_session(root, rec, window, &frames)
+}
+
+/// A key-triggered replay of bursts of two frames, each frame its plates'
+/// (name, km).
+fn scripted_session(root: &Path, rec: &R, window: f64, frames: &[&[(&str, f64)]]) -> Session {
     let _ = std::fs::remove_dir_all(root);
     std::fs::create_dir_all(root).unwrap();
     let clock = Arc::new(FakeClock(Mutex::new((1_790_000_000.0, 1000.0))));
@@ -1113,14 +1125,24 @@ fn short_read_session(root: &Path, rec: &R, window: f64) -> Session {
         complete_short_reads: window,
     };
     let plate = |name: &str, km: f64| {
-        json!({"name": name, "kind": "player", "km": km,
+        let kind = scw_vision::names::classify_name(name).0.as_str();
+        json!({"name": name, "kind": kind, "km": km,
                "nb": [4, 4, 30, 6], "rb": [4, 12, 16, 6]})
     };
+    let contacts: Map<String, Value> = frames
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            let plates: Vec<Value> = f.iter().map(|&(n, km)| plate(n, km)).collect();
+            ((i + 1).to_string(), json!(plates))
+        })
+        .collect();
+    let n = frames.len();
     let c2 = clock.clone();
     let parts = Parts {
         frames: Box::new(Src {
             looping: false,
-            ids: vec![1, 2, 3, 4],
+            ids: (1..=n).collect(),
             i: 0,
             done: false,
             rec: rec.clone(),
@@ -1129,11 +1151,7 @@ fn short_read_session(root: &Path, rec: &R, window: f64) -> Session {
             size: (64, 40),
         }),
         detector: Box::new(Script {
-            contacts: json!({
-                "1": [plate("STARWEAVER_9", 2.0)],
-                "2": [plate("STARWEAVER_9", 2.0)],
-                "3": [plate("STARWE", 2.1)],
-            }),
+            contacts: Value::Object(contacts),
             scan: json!({}),
             rec: rec.clone(),
         }),
@@ -1142,9 +1160,9 @@ fn short_read_session(root: &Path, rec: &R, window: f64) -> Session {
             modes: vec![Mode::Full],
             specs: vec!["f".into()],
             tokens: vec![1],
-            press: json!({"f": [0, 2]}),
+            press: json!({"f": (0..n).step_by(2).collect::<Vec<_>>()}),
             fired: HashSet::new(),
-            stop_at: Some(4),
+            stop_at: Some(n),
             linger: 0,
             label: "f".into(),
             rec: rec.clone(),
@@ -1277,4 +1295,120 @@ fn a_short_read_of_a_name_just_confirmed_is_completed() {
         "STARWEAVER_9"
     ));
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// This port only: a label the burst's other frame read whole, and a word a
+/// player could choose read by one frame, make nobody a contact; one frame's
+/// strange sign on a well-known name is that name. The log says what was
+/// taken for what.
+#[test]
+fn a_label_read_in_part_is_nobody_and_a_strange_sign_is_the_known_name() {
+    let root = std::env::temp_dir().join(format!("scw-watch-labels-{}", std::process::id()));
+    let rec: R = Arc::new(Mutex::new(Rec::default()));
+    let otter = &[("OTTERLY", 2.0)][..];
+    let frames = [
+        &[("OTTERLY", 2.0), ("LORVILLE", 40.0)][..],
+        &[("OTTERLY", 2.0), ("LORV", 40.1)],
+        otter,
+        &[("OTTERLY", 2.0), ("ORIGI", 0.7)],
+        otter,
+        otter,
+        &[("_OTTERLY", 2.0)],
+        &[("STARWE", 9.0)],
+    ];
+    let mut session = scripted_session(&root, &rec, 300.0, &frames);
+    session.run();
+    drop(session);
+    let r = rec.lock().unwrap();
+    let events = |kind: &str| -> Vec<Value> {
+        let of_kind = r.events.iter().filter(|e| e[0] == kind);
+        of_kind.map(|e| e[1].clone()).collect()
+    };
+    let results: Vec<Value> = events("burst")
+        .iter()
+        .map(|b| b["result"].clone())
+        .collect();
+    assert_eq!(
+        results,
+        vec![
+            json!([["OTTERLY", 2, 2, 2.0]]),
+            json!([["OTTERLY", 2, 2, 2.0]]),
+            json!([["OTTERLY", 2, 2, 2.0]]),
+            json!([["OTTERLY", 1, 1, 2.0], ["STARWE", 1, 1, 9.0]]),
+        ],
+        "{:?}",
+        r.events
+    );
+    assert_eq!(
+        events("label"),
+        vec![
+            json!({"read": "LORV", "label": "LORVILLE", "votes": 1, "range_km": 40.1}),
+            json!({"read": "ORIGI", "label": "ORIGIN", "votes": 1, "range_km": 0.7}),
+        ]
+    );
+    let completed = events("completed");
+    assert_eq!(completed.len(), 1, "{completed:?}");
+    assert_eq!(completed[0]["read"], "_OTTERLY");
+    assert_eq!(completed[0]["name"], "OTTERLY");
+    let mut handles: Vec<&Value> = r.submits.iter().map(|s| &s[0]).collect();
+    handles.dedup();
+    assert_eq!(handles, vec!["OTTERLY", "STARWE"]);
+    let csv = std::fs::read_to_string(root.join("sightings.csv")).unwrap();
+    for junk in ["LORV", "ORIGI", "_OTTERLY"] {
+        assert!(!csv.contains(junk), "{csv}");
+    }
+    drop(r);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// This port only: the short read came first. Once a burst confirms the name
+/// it is the start of, its contact becomes a sighting of that name and its
+/// audit goes; a name read once that nothing explains keeps both.
+#[test]
+fn a_short_read_just_before_the_whole_name_becomes_that_name() {
+    let run = |rsi_min_votes: usize| {
+        // one folder each: a database is set up once per path and process
+        let name = format!("scw-watch-before-{rsi_min_votes}-{}", std::process::id());
+        let root = std::env::temp_dir().join(name);
+        let rec: R = Arc::new(Mutex::new(Rec::default()));
+        let frames = [
+            &[("STARWE", 2.1), ("OTTERLY", 9.0)][..],
+            &[],
+            &[("STARWEAVER_9", 2.0)],
+            &[("STARWEAVER_9", 2.0)],
+        ];
+        let mut session = scripted_session(&root, &rec, 300.0, &frames);
+        session.opts.audit = true;
+        session.opts.rsi_min_votes = rsi_min_votes;
+        std::fs::create_dir_all(root.join("audit")).unwrap();
+        let path = root.join("sc-watch.db");
+        session.p.db = Some(Database::open(&path).unwrap());
+        session.run();
+        drop(session);
+        let db = Database::open(&path).unwrap();
+        let of = |table: &str| {
+            db.strings_pub(&format!(
+                "SELECT DISTINCT handle FROM {table} ORDER BY handle"
+            ))
+        };
+        let later: Vec<Value> = rec.lock().unwrap().events.to_vec();
+        let later = later.into_iter().filter(|e| e[0] == "completed_later");
+        let later: Vec<Value> = later.map(|e| e[1]["read"].clone()).collect();
+        let pictures = std::fs::read_dir(root.join("audit")).unwrap().count();
+        let found = (of("players"), of("audits"), of("sightings"));
+        drop(db);
+        let _ = std::fs::remove_dir_all(&root);
+        (found.0, found.1, found.2, later, pictures)
+    };
+    let (players, audits, sightings, later, pictures) = run(2);
+    assert_eq!(players, ["OTTERLY", "STARWEAVER_9"]);
+    assert_eq!(audits, ["OTTERLY"]);
+    assert_eq!(sightings, ["OTTERLY", "STARWEAVER_9"]);
+    assert_eq!(later, ["STARWE"]);
+    // Looked up at one vote: RSI is being asked about it, so it stays.
+    let (players, audits, _, later, more) = run(1);
+    assert_eq!(players, ["OTTERLY", "STARWE", "STARWEAVER_9"]);
+    assert_eq!(audits, ["OTTERLY", "STARWE"]);
+    assert!(later.is_empty());
+    assert!(pictures < more, "the answered read's pictures went with it");
 }

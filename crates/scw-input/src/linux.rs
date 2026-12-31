@@ -30,8 +30,13 @@ use crate::binding::Device;
 /// How long a snapshot of the keys held is reused (the binding form asks
 /// about every key at once).
 const SNAPSHOT: Duration = Duration::from_millis(5);
-/// How often the devices are looked for again.
+/// How often the devices are looked for again. They are opened anew only when
+/// one came, went or was given to this user: the kernel takes its time to
+/// close such a device, and a tap in that time is not seen.
 const RESCAN: Duration = Duration::from_secs(1);
+
+/// Where the event nodes are.
+const DEVICES: &str = "/dev/input";
 
 const BTN_MISC: u16 = 0x100;
 const BTN_JOYSTICK: u16 = 0x120;
@@ -149,6 +154,11 @@ struct Inner {
     scanned: Option<Instant>,
     /// Event nodes that could not be opened (permissions).
     unreadable: usize,
+    /// The event nodes as they were when opened.
+    nodes: Vec<Node>,
+    /// A device stopped answering, or did not open for a reason that may
+    /// pass: opened anew at the next look.
+    stale: bool,
     held: Option<(Instant, HashSet<u16>)>,
 }
 
@@ -160,27 +170,45 @@ fn event_number(p: &std::path::Path) -> u32 {
         .unwrap_or(u32::MAX)
 }
 
-/// The event nodes, each opened read-only, and how many there are.
-fn open_read_only() -> (Vec<(PathBuf, evdev::Device)>, usize) {
-    let mut found = Vec::new();
-    let mut nodes = 0;
-    for e in std::fs::read_dir("/dev/input")
+/// An event node: its name, inode, and when it last changed (its owner and
+/// permissions included), in seconds and nanoseconds.
+type Node = (std::ffi::OsString, u64, i64, i64);
+
+/// The event nodes in `dir`, without opening any.
+fn nodes(dir: &std::path::Path) -> Vec<Node> {
+    use std::os::unix::fs::MetadataExt;
+    let mut out: Vec<Node> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
-    {
+        .filter(|e| e.file_name().to_string_lossy().starts_with("event"))
+        .filter_map(|e| {
+            let m = std::fs::metadata(e.path()).ok()?;
+            Some((e.file_name(), m.ino(), m.ctime(), m.ctime_nsec()))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// The event nodes, each opened read-only, how many there are, and whether
+/// one failed for another reason than its permissions.
+fn open_read_only() -> (Vec<(PathBuf, evdev::Device)>, usize, bool) {
+    let mut found = Vec::new();
+    let mut nodes = 0;
+    let mut failed = false;
+    for e in std::fs::read_dir(DEVICES).into_iter().flatten().flatten() {
         if !e.file_name().to_string_lossy().starts_with("event") {
             continue;
         }
         nodes += 1;
         let path = e.path();
-        if let Ok(f) = std::fs::File::open(&path)
-            && let Ok(dev) = evdev::Device::from_fd(f.into())
-        {
-            found.push((path, dev));
+        match std::fs::File::open(&path).and_then(|f| evdev::Device::from_fd(f.into())) {
+            Ok(dev) => found.push((path, dev)),
+            Err(e) => failed |= e.kind() != std::io::ErrorKind::PermissionDenied,
         }
     }
-    (found, nodes)
+    (found, nodes, failed)
 }
 
 /// Was this descriptor opened for writing too? (/proc/self/fdinfo's flags,
@@ -198,9 +226,12 @@ fn writable(fd: std::os::fd::RawFd) -> bool {
 
 impl Inner {
     fn scan(&mut self) {
-        let (mut found, nodes) = open_read_only();
+        // looked at first: what changes while they are opened is seen next time
+        self.nodes = nodes(DEVICES.as_ref());
+        let (mut found, count, failed) = open_read_only();
         found.sort_by_key(|(p, _)| event_number(p));
-        self.unreadable = nodes.saturating_sub(found.len());
+        self.unreadable = count.saturating_sub(found.len());
+        self.stale = failed;
         self.keyboards.clear();
         self.joysticks.clear();
         for (_, dev) in found {
@@ -235,8 +266,13 @@ impl Inner {
     }
 
     fn scan_if_due(&mut self) {
-        if self.scanned.is_none_or(|t| t.elapsed() >= RESCAN) {
+        if self.scanned.is_some_and(|t| t.elapsed() < RESCAN) {
+            return;
+        }
+        if self.scanned.is_none() || self.stale || nodes(DEVICES.as_ref()) != self.nodes {
             self.scan();
+        } else {
+            self.scanned = Some(Instant::now());
         }
     }
 
@@ -251,8 +287,9 @@ impl Inner {
         if !fresh {
             let mut held = HashSet::new();
             for k in &self.keyboards {
-                if let Ok(state) = k.get_key_state() {
-                    held.extend(state.iter().map(|c: KeyCode| c.code()));
+                match k.get_key_state() {
+                    Ok(state) => held.extend(state.iter().map(|c: KeyCode| c.code())),
+                    Err(_) => self.stale = true,
                 }
             }
             self.held = Some((Instant::now(), held));
@@ -364,6 +401,7 @@ impl InputState for LinuxInput {
             return 0;
         };
         let Ok(state) = j.dev.get_key_state() else {
+            g.stale = true;
             return 0;
         };
         let held: HashSet<u16> = state.iter().map(|c: KeyCode| c.code()).collect();
@@ -396,6 +434,35 @@ mod tests {
         for (name, vk) in crate::binding::vk_codes() {
             assert!(!keycodes(vk).is_empty(), "{name}");
         }
+    }
+
+    /// Devices are opened anew when one comes, goes, comes back under the
+    /// same name, or is given to the user after it came - not otherwise.
+    #[test]
+    fn a_change_among_the_devices_is_seen_without_opening_them() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("scw-input-nodes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (a, b) = (dir.join("event0"), dir.join("event1"));
+        for f in [&a, &b, &dir.join("mouse0")] {
+            std::fs::write(f, b"").unwrap();
+        }
+        let first = nodes(&dir);
+        assert_eq!(first.len(), 2);
+        assert_eq!(nodes(&dir), first, "nothing changed");
+        let later = || std::thread::sleep(Duration::from_millis(30));
+        later();
+        std::fs::set_permissions(&a, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let given = nodes(&dir);
+        assert_ne!(given, first, "its permissions changed");
+        later();
+        std::fs::remove_file(&b).unwrap();
+        assert_eq!(nodes(&dir).len(), 1);
+        std::fs::write(&b, b"").unwrap();
+        assert_ne!(nodes(&dir), given, "another one of the same name");
+        assert!(nodes(&dir.join("none")).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

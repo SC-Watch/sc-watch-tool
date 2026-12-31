@@ -608,7 +608,93 @@ burst results between them), it completes 42 short reads - 29 and 13 -
 each to a name confirmed 1 to 204 seconds before; none of the 42 reads as
 a different player. Eight stay short because their whole name had not yet
 been confirmed: a short read with no whole name before it is left as it
-is, as nothing can tell it is short.
+is, as nothing can tell it is short. (Since 0.6.2, until the whole name
+comes: see below.)
+
+## Junk among the names, by what the logs show (this port only)
+
+The user's wish of 2026-12-31: less junk, but no real name lost for it. Twelve
+sessions' logs (0.5.0 to 0.6.1; 37,731 bursts of three frames, 499 names) hold
+every frame's reads, so the vote was run again over them. It gave the logged
+result for every burst, and then each rule was tried on them.
+
+What no rule may do: count a name out because one frame alone read it. The
+names those sessions read well - ten bursts or more by two frames - were read
+by a single frame in 27 bursts of a hundred. So a rule needs other evidence:
+
+- **`stray_serial`**: `-dddd-XX` whole, with at most four signs and a hyphen
+  before it, or nothing. 32 spellings, 27 of them read by one frame only. RSI
+  had been asked about six, and knew none.
+- **`turret`** (a code and TURRET run together) and four labels read whole by
+  two frames or three (`LOGGED_WORDS`: CONTAINER, MATERIALS, CONSTRUCTION,
+  SITE).
+- **`cut_label`**, for a read only one frame made: a known label without its
+  last letter or two, or between underscores, or the start of one of the
+  `DOUBTFUL_WORDS`. ANVIL and ORIGIN were left out of `IRIS_22_WORDS` as names
+  a player could choose, and still are; but one frame read them 60 times and
+  two frames together once, which is not how a player's name behaves.
+- **`Burst::people`**: a read is a label's when as many of the burst's frames,
+  or more, read the label itself at that range, and no frame read both. Before,
+  a label was dropped frame by frame and forgotten, so the one frame of three
+  that read WRECKA made a contact. A read that *begins* with the label is
+  never taken for it: the label may be the name, read short.
+- **`RecentNames::well_known`**: one frame's read that is a name three bursts
+  confirmed, but for a strange sign at an end (underscores, and one letter at
+  most) or one or two letters lost at its start, is that name. Not with a
+  digit after the name: that is how two handles differ. The vote gives a tie
+  to the longer read, because reading loses letters and does not invent them;
+  at a name's ends it now and then does.
+- **`RecentNames::short_reads_of`** and `Database::fold_short_read`: a name
+  one frame read, which a burst then confirms as the start of a longer one
+  within `complete_short_reads` seconds, was that name read short. Its contact
+  becomes a sighting of the name and its audit goes - only when it was seen
+  that once, was never looked up, and nobody reported or tagged it.
+- A name three bursts confirmed is whole, and never completed to a longer one.
+
+Together they change 280 bursts of the 37,731. Of the 499 names 334 are left,
+and of 352 audits 176. Every name that goes was looked at: serials, labels, and
+names with a sign too many or letters too few. Of 1,571 names in the reads of
+other recordings (`iris-golden`, `chat`) none is counted out, and two need a
+second frame now, each the start of a label. A handle on one of the user's lists counts
+whatever it looks like, also as a serial by the port's own rules.
+`--as-python` leaves all of it out.
+
+Left alone on purpose: one letter misread inside a name (O for 0, 3 for S),
+as two real handles can differ by just that; two plates read as one; NPCs'
+names; and a mineral with a number after it.
+
+The log has a `label` event (read, label, votes, range_km), `completed` also
+for a well-known name, and `completed_later` (read, name, before_s).
+
+## The chat key with the always-on trigger, heard at any time (this port only)
+
+The user, 2026-12-31: the chat key does not seem to work. The same twelve logs
+hold two chat reads, both from sessions before 0.5.1, and a trigger count that
+is the bursts and those two: no press was noticed and then lost. The auto loop
+looked at the key every 20 ms, but only while it waited for its next frame. A
+burst, with the wait before it (`auto_read_delay`), keeps it for 1.0 s by the
+logs' frame counts; that is 25 to 41 % of a session, and 52 to 64 % of the
+busiest quarter of its minutes - where there are players to chat with. A tap in
+that time was never seen.
+
+- The key has a listener now, on the thread that the mining overlay's and the
+  always-on key have had since 0.6.0 (`live::Switches`). However often it is
+  pressed while a read is under way, it is one chat read, on the next frame.
+- `scw_input::linux` opened every device anew each second. Closing an evdev
+  device waits for the kernel (RCU), and nothing is polled meanwhile. It now
+  compares the event nodes' names, inodes and change times, and opens them
+  again only when one differs, or a device stopped answering.
+- A key on a stick, or a button of it, that is not there is said at the start,
+  with the sticks that are; the log's environment has a `joysticks` row. On
+  Linux the numbers follow the event nodes' order, so they can change with
+  what is plugged in; `vidXXXX:YYYY` names do not. `Binding::missing` still
+  takes a number on trust, as the Python does.
+
+**The audit window** is drawn again with each change of the data, and only a
+focused field held that off. Picking a candidate focuses nothing, so its name
+was gone with the next read. `auditAnswers` carries the boxes and the "merge
+anyway?" question over, and the window is not drawn while something in it is
+held down, or the click would be lost with the button.
 
 ## The always-on key, the OCR reader's settings, clearing audits (this port only)
 

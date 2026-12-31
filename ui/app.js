@@ -587,6 +587,7 @@ function renderModal(){
   if(!c){ closeModal(); return; }
   const cats=data.stats.categories||[];
   const age=d=>d<1?'today':(d<365?d+'d ago':(d/365).toFixed(1)+'y ago');
+  const audits=auditAnswers(); // rust-only
   modal.innerHTML=`
     <button class="close" title="close">&times;</button>
     <h2>${esc(c.handle)}</h2>
@@ -711,6 +712,7 @@ function renderModal(){
         </div>
       </div>
     </section>`}`;
+  auditAnswersBack(audits); // rust-only
   veil.hidden=false;
 }
 
@@ -936,6 +938,41 @@ function editingInModal(){
   return x.tagName==='INPUT'||x.tagName==='SELECT'||x.tagName==='TEXTAREA';
 }
 
+// rust-only {
+// The window is drawn again with every change of the data. A name picked for
+// an uncertain read puts no cursor in its box, so nothing held that off, and
+// the name was gone before the hand reached "confirm". So a drawing carries
+// over what each read's box holds, and the "merge anyway?" question under it.
+function auditAnswers(){
+  const kept=new Map();
+  if(!veil.hidden) for(const box of modal.querySelectorAll('.aud'))
+    kept.set(box.dataset.audit, {name:box.querySelector('.aud-name').value,
+      asked:box.querySelector('.warn button')});
+  return kept;
+}
+function auditAnswersBack(kept){
+  for(const box of modal.querySelectorAll('.aud')){
+    const k=kept.get(box.dataset.audit);
+    if(!k) continue;
+    box.querySelector('.aud-name').value=k.name;
+    if(k.asked) box.appendChild(k.asked.closest('.warn'));
+  }
+}
+// A click is a press and a release on one button: drawn again in between, the
+// button is another one and the click is lost. So not while something in the
+// window is held down; the drawing that waited comes after the click.
+let modalHeld=false, modalWaits=false;
+modal.addEventListener('pointerdown', ()=>{ modalHeld=true; });
+for(const e of ['pointerup','pointercancel']) document.addEventListener(e, ()=>{
+  if(!modalHeld) return;
+  setTimeout(()=>{ modalHeld=false; if(modalWaits) render(); }, 0);
+});
+function modalBusy(){
+  modalWaits=!!openHandle && !lookupOpen && modalHeld;
+  return modalWaits;
+}
+
+// } rust-only
 let armedDel=null;
 
 function openEditor(){
@@ -2300,6 +2337,7 @@ function render(){
   // armedDel too, not just focus: arming a remove button changes nothing about
   // focus, so without this the 2s poll rebuilt the modal and silently disarmed
   // it - the second click then armed it again and it could never commit.
+  if(!modalBusy()) // rust-only
   if(openHandle && !lookupOpen && !editingInModal()) renderModal();
   grid.hidden=settingsOpen||orgsOpen;
   viewBar.hidden=!view||settingsOpen||orgsOpen;

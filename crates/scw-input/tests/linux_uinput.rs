@@ -65,18 +65,21 @@ fn reads_a_virtual_keyboard_and_joystick() {
     .into_iter()
     .collect();
     let axis = |a| UinputAbsSetup::new(a, AbsInfo::new(128, 0, 255, 0, 0, 1));
-    let mut stick = VirtualDevice::builder()
-        .unwrap()
-        .name("scw test stick")
-        .input_id(InputId::new(BusType::BUS_USB, 0x231d, 0x0126, 1))
-        .with_keys(&buttons)
-        .unwrap()
-        .with_absolute_axis(&axis(AbsoluteAxisCode::ABS_X))
-        .unwrap()
-        .with_absolute_axis(&axis(AbsoluteAxisCode::ABS_Y))
-        .unwrap()
-        .build()
-        .unwrap();
+    let plug = || {
+        VirtualDevice::builder()
+            .unwrap()
+            .name("scw test stick")
+            .input_id(InputId::new(BusType::BUS_USB, 0x231d, 0x0126, 1))
+            .with_keys(&buttons)
+            .unwrap()
+            .with_absolute_axis(&axis(AbsoluteAxisCode::ABS_X))
+            .unwrap()
+            .with_absolute_axis(&axis(AbsoluteAxisCode::ABS_Y))
+            .unwrap()
+            .build()
+            .unwrap()
+    };
+    let mut stick = plug();
     sleep(Duration::from_millis(800)); // the event nodes appear
 
     let input = LinuxInput::new();
@@ -120,6 +123,21 @@ fn reads_a_virtual_keyboard_and_joystick() {
     press(&mut stick, KeyCode::BTN_THUMB2, false);
     press(&mut stick, KeyCode::BTN_TRIGGER_HAPPY1, false);
     assert_eq!(input.buttons_down(i), 0);
+
+    // Unplugged, it is gone at the next look; plugged in again it is read
+    // again, with nothing else asked of it.
+    let there = || {
+        let found = input.devices().into_iter().find(|d| d.vid == 0x231d);
+        found.map(|d| d.index)
+    };
+    drop(stick);
+    sleep(Duration::from_millis(1500));
+    assert_eq!(there(), None, "unplugged");
+    let mut stick = plug();
+    sleep(Duration::from_millis(1500));
+    let i = there().expect("plugged in again");
+    press(&mut stick, KeyCode::BTN_TRIGGER, true);
+    assert_eq!(input.buttons_down(i), 1);
     println!(
         "::notice title=linux input::ran - virtual stick read (vid231d:0126, 5 buttons){}",
         if keyboard {

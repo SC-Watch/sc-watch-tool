@@ -269,7 +269,11 @@ fn run(o: Options) -> Result<(), String> {
                 }
             }
         }
-        let resolved = burst.resolve(o.min_votes);
+        let (resolved, labels) = if o.as_python {
+            (burst.resolve(o.min_votes), Vec::new())
+        } else {
+            burst.people(o.min_votes, &listed)
+        };
         if o.json {
             bursts_out.push(json!({
                 "frames": (first..first + chunk.len()).collect::<Vec<_>>(),
@@ -277,6 +281,7 @@ fn run(o: Options) -> Result<(), String> {
                 "discarded": burst.discarded.iter().map(|(k, n)| json!([k.as_str(), n])).collect::<Vec<_>>(),
                 "per_frame": burst.per_frame,
                 "resolved": resolved_json(&resolved),
+                "labels": labels.iter().map(|(r, l)| json!([r.name, l])).collect::<Vec<_>>(),
             }));
         } else {
             if resolved.is_empty() {
@@ -297,6 +302,9 @@ fn run(o: Options) -> Result<(), String> {
                     "  => {:<24} {:>5.1} km  {}/{} votes{also}",
                     r.name, r.range_km, r.votes, r.total
                 );
+            }
+            for (r, label) in &labels {
+                println!("     a part of the label {label}: {}", r.name);
             }
             let skipped: Vec<String> = burst
                 .discarded

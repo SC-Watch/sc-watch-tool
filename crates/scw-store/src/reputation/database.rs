@@ -268,6 +268,36 @@ impl Database {
         Ok(rows.len())
     }
 
+    /// Folds a contact that is a short read of `whole` - seen once, never
+    /// reported or tagged - into `whole`'s record, and drops the audits it
+    /// raised. False, and nothing changed, for any other contact. This port
+    /// only; the caller says the one is a short read of the other.
+    pub fn fold_short_read(&self, short: &str, whole: &str) -> rusqlite::Result<bool> {
+        let short = short.to_uppercase();
+        let (whole, _) = self.canonical(whole, false)?;
+        let seen: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT sightings FROM players WHERE handle=?",
+                [&short],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let known = "SELECT 1 FROM players WHERE handle=?";
+        if seen != Some(1) || short == whole || !self.exists(known, [&whole])? {
+            return Ok(false);
+        }
+        for table in ["reports", "player_manual", "player_orgs"] {
+            let sql = format!("SELECT 1 FROM {table} WHERE handle=? LIMIT 1");
+            if self.exists(&sql, [&short])? {
+                return Ok(false);
+            }
+        }
+        self.rename(&short, &whole)?;
+        self.close_answered_audits(&short)?;
+        Ok(true)
+    }
+
     /// (both are real accounts, the question could actually be asked).
     pub(crate) fn both_accounts_exist(&self, a: &str, b: &str) -> (bool, bool) {
         let Some(v) = self.verify.as_ref() else {

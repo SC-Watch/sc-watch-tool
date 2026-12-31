@@ -617,6 +617,33 @@ pub fn build_session(
         eprintln!("! always-on key {auto_key:?}: {e} - it does nothing");
     }
     let auto_switch = auto_switch.and_then(Result::ok);
+    // Which stick each number means, for the keys that are on one. A number
+    // can come to mean another stick when one is plugged in or out.
+    let listened: Vec<(&str, &scw_input::Binding)> = binds
+        .iter()
+        .filter(|(m, _)| key_mode || (auto_chat && m == "chat"))
+        .map(|(m, b)| (if m == "full" { "read" } else { m.as_str() }, b))
+        .chain(mining_switch.iter().map(|b| ("mining overlay", b)))
+        .chain(auto_switch.iter().map(|b| ("always-on", b)))
+        .filter(|(_, b)| b.on_a_stick())
+        .collect();
+    let sticks = (!listened.is_empty()).then(|| {
+        let there: Vec<String> = state.devices().iter().map(|d| d.describe()).collect();
+        let there = if there.is_empty() {
+            "none".to_string()
+        } else {
+            there.join(" | ")
+        };
+        for (what, b) in &listened {
+            let absent = b.absent().join(", ");
+            if !absent.is_empty() {
+                eprintln!("! {what} key {}: not here now: {absent}", b.label());
+                eprintln!("  joysticks here: {there}");
+                eprintln!("  if the stick's number changed: Settings, the key's 'detect' button");
+            }
+        }
+        there
+    });
     // Keys need the input group on Linux: said before the session starts.
     #[cfg(target_os = "linux")]
     if listens {
@@ -781,6 +808,7 @@ pub fn build_session(
         hdr.as_ref(),
         key_mode,
         ocr.is_some(),
+        sticks,
     );
 
     if let Some(t) = tracking.as_mut() {
@@ -852,9 +880,14 @@ pub fn build_session(
     } else {
         None
     };
+    let chat_listener = binds
+        .iter()
+        .find(|(m, _)| m == "chat" && chat_bound)
+        .and_then(|(_, b)| scw_input::Binding::new(&b.spec, &*state).ok());
     let keys = BoundKeys::new(binds, state, stop.clone()).with_switches(Switches::listen(
         mining_switch,
         auto_switch,
+        chat_listener,
         input_state,
     ));
 
@@ -919,6 +952,7 @@ pub fn banner(
     hdr: Option<&HdrState>,
     key_mode: bool,
     ocr_loaded: bool,
+    sticks: Option<String>,
 ) {
     let rule = "=".repeat(62);
     let iris = args.reader != "ocr";
@@ -1135,6 +1169,9 @@ pub fn banner(
     ];
     if let Some(old) = roots.unused_old_data(&env) {
         environment.push(("NOT USED".into(), old.display().to_string()));
+    }
+    if let Some(s) = sticks {
+        environment.push(("joysticks".into(), s));
     }
     let overrides: Vec<(String, Value)> = arg_map
         .iter()

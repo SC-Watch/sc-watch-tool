@@ -344,13 +344,16 @@ impl Frames for CaptureFrames {
 const SWITCH_POLL: Duration = Duration::from_millis(10);
 
 /// The keys that switch something on and off - the mining overlay, the
-/// always-on reading - listened to on a thread of their own: the session
-/// looks at its keys between frames, and a quick tap while one is searched
-/// or read would be lost.
+/// always-on reading - and the chat key, listened to on a thread of their
+/// own: the session looks at its keys between frames, and a quick tap while
+/// one is searched or read would be lost. A new contact's read takes a
+/// second, and in a busy place one follows the other.
 #[derive(Default)]
 pub struct Switches {
     mining: Arc<AtomicUsize>,
     tracking: Arc<AtomicUsize>,
+    /// None when no chat key is listened to here.
+    chat: Option<Arc<AtomicUsize>>,
     done: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -361,13 +364,16 @@ impl Switches {
     pub fn listen(
         mining: Option<Binding>,
         tracking: Option<Binding>,
+        chat: Option<Binding>,
         input: impl FnOnce() -> Box<dyn InputState> + Send + 'static,
     ) -> Self {
         let mut s = Self::default();
+        s.chat = chat.as_ref().map(|_| Arc::default());
         let mut keys: Vec<(Binding, Arc<AtomicUsize>)> =
             [(mining, &s.mining), (tracking, &s.tracking)]
                 .into_iter()
                 .filter_map(|(b, presses)| Some((b?, presses.clone())))
+                .chain(chat.zip(s.chat.clone()))
                 .collect();
         if keys.is_empty() {
             return s;
@@ -414,7 +420,7 @@ pub struct BoundKeys {
     modes: Vec<Mode>,
     state: Box<dyn InputState>,
     stop: Arc<AtomicBool>,
-    /// The mining overlay's key and the always-on reading's.
+    /// The mining overlay's key, the always-on reading's and the chat's.
     switches: Switches,
 }
 
@@ -441,6 +447,15 @@ impl BoundKeys {
         self.switches = switches;
         self
     }
+
+    /// The presses heard of binding `i`, when it is the chat key and has a
+    /// listener.
+    fn heard(&self, i: usize) -> Option<&AtomicUsize> {
+        self.switches
+            .chat
+            .as_deref()
+            .filter(|_| self.modes[i] == Mode::Chat)
+    }
 }
 
 impl Keys for BoundKeys {
@@ -452,12 +467,19 @@ impl Keys for BoundKeys {
         if self.stop.load(Ordering::Relaxed) {
             return Err(Stop);
         }
+        // However often it was pressed since the last look: one chat read.
+        if let Some(presses) = self.heard(i) {
+            return Ok(presses.swap(0, Ordering::Relaxed) > 0);
+        }
         Ok(self.binds[i].1.pressed(&*self.state))
     }
 
     fn drain(&mut self) {
         for (_, b) in &mut self.binds {
             b.drain(&*self.state);
+        }
+        if let Some(presses) = &self.switches.chat {
+            presses.store(0, Ordering::Relaxed);
         }
     }
 
@@ -653,8 +675,8 @@ mod tests {
         fn hold(&self, vk: usize) {
             self.0.0.store(vk, Ordering::SeqCst);
             let from = self.0.1.load(Ordering::SeqCst);
-            // two keys a round, and the round under way does not count
-            while self.0.1.load(Ordering::SeqCst) < from + 6 {
+            // three keys a round, and the round under way does not count
+            while self.0.1.load(Ordering::SeqCst) < from + 9 {
                 std::thread::sleep(Duration::from_millis(1));
             }
         }
@@ -679,17 +701,19 @@ mod tests {
     /// counts from its next press.
     #[test]
     fn a_quick_tap_between_two_frames_counts() {
+        const F7: usize = 0x76;
         const F8: usize = 0x77;
         const F9: usize = 0x78;
         let held = Held::default();
         held.0.0.store(F9, Ordering::SeqCst);
         let key = |spec: &str| Binding::new(spec, &Held::default()).unwrap();
         let theirs = held.clone();
-        let switches = Switches::listen(Some(key("F8")), Some(key("F9")), move || {
+        let chat = Some(key("F7"));
+        let switches = Switches::listen(Some(key("F8")), Some(key("F9")), chat, move || {
             Box::new(theirs) as Box<dyn InputState>
         });
         let mut keys = BoundKeys::new(
-            Vec::new(),
+            vec![("full".into(), key("F6")), ("chat".into(), key("F7"))],
             Box::new(Held::default()),
             Arc::new(AtomicBool::new(false)),
         )
@@ -711,5 +735,18 @@ mod tests {
         tap(F8);
         assert!(keys.mining_switched());
         assert!(!keys.tracking_switched());
+        // The chat key: pressed while a read was under way, once or twice.
+        assert_eq!(keys.pressed(1), Ok(false));
+        tap(F7);
+        assert_eq!(keys.pressed(0), Ok(false), "the read key's own");
+        assert_eq!(keys.pressed(1), Ok(true));
+        assert_eq!(keys.pressed(1), Ok(false));
+        tap(F7);
+        tap(F7);
+        assert_eq!(keys.pressed(1), Ok(true), "two are no less than one");
+        assert_eq!(keys.pressed(1), Ok(false));
+        tap(F7);
+        keys.drain();
+        assert_eq!(keys.pressed(1), Ok(false), "forgotten");
     }
 }

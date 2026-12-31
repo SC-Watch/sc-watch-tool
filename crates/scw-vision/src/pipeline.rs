@@ -7,13 +7,13 @@
 //! Pure: frames in, typed results out. Lists the user keeps (which make a
 //! world label count as a player) come in as a function, not a database.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use crate::iris::ops::boundary_from_percents;
 use crate::iris::{DetectorSettings, ImageOps, ReadClass, RowReader, ScanGeometry};
-use crate::names::vote::{Reading, Resolved, resolve};
-use crate::names::{NameKind, classify_name, classify_name_as_python};
+use crate::names::vote::{Reading, Resolved, range_tolerance, resolve, resolve_groups};
+use crate::names::{NameKind, classify_name, classify_name_as_python, cut_label, part_of_label};
 use crate::pixel::{BoxF, PixelFrame, PixelModels, ReadClass as PixelClass};
 use crate::{Image, Rect};
 
@@ -300,14 +300,17 @@ pub struct Burst {
     pub unreadable: usize,
     /// Contacts that are not people, by kind, in the order first met.
     pub discarded: Vec<(NameKind, usize)>,
+    /// The world labels among them, as read.
+    pub labels: Vec<Reading>,
     /// Players read in each frame.
     pub per_frame: Vec<usize>,
 }
 
 impl Burst {
     /// Sorts one frame's contacts into the burst; returns the players read.
-    /// A world label counts as a player when `listed` says the handle is on
-    /// one of the user's lists. Plates with no range are left out.
+    /// A world label, or a serial by the port's own rules alone, counts as
+    /// a player when `listed` says the handle is on one of the user's lists.
+    /// Plates with no range are left out.
     pub fn tally(&mut self, contacts: &[Contact], listed: &dyn Fn(&str) -> bool) -> usize {
         self.tally_with(contacts, listed, |_| {})
     }
@@ -321,22 +324,34 @@ impl Burst {
         mut player: impl FnMut(&Contact),
     ) -> usize {
         let mut named = 0;
+        let frame = self.per_frame.len();
         for c in contacts {
             let Some(km) = c.range_km else {
                 continue;
             };
+            let reading = || Reading {
+                name: c.name.clone().unwrap_or_default(),
+                range_km: km,
+                cx: c.name_box.x as f64 + c.name_box.w as f64 / 2.0,
+                cy: c.name_box.y as f64,
+                frame,
+            };
             let mut kind = c.kind;
-            if kind == NameKind::WorldLabel && c.name.as_deref().is_some_and(listed) {
+            let name = c.name.as_deref().unwrap_or_default();
+            let could_be_a_name = match kind {
+                NameKind::WorldLabel => true,
+                NameKind::ShipSerial => classify_name_as_python(name).0 == NameKind::Player,
+                _ => false,
+            };
+            if could_be_a_name && listed(name) {
                 kind = NameKind::Player;
+            }
+            if kind == NameKind::WorldLabel {
+                self.labels.push(reading());
             }
             match kind {
                 NameKind::Player => {
-                    self.accumulated.push(Reading {
-                        name: c.name.clone().unwrap_or_default(),
-                        range_km: km,
-                        cx: c.name_box.x as f64 + c.name_box.w as f64 / 2.0,
-                        cy: c.name_box.y as f64,
-                    });
+                    self.accumulated.push(reading());
                     player(c);
                     named += 1;
                 }
@@ -355,6 +370,51 @@ impl Burst {
     pub fn resolve(&self, min_votes: usize) -> Vec<Resolved> {
         resolve(&self.accumulated, min_votes)
     }
+
+    /// The burst's contacts, voted, without those that are a label the
+    /// readers read a part of - and those, each with its label. This port
+    /// only: the Python drops a label read whole and forgets it, so the one
+    /// frame of three that read WRECKA of WRECKAGE made a contact. `keep`
+    /// names the reads that stay whatever they look like.
+    pub fn people(
+        &self,
+        min_votes: usize,
+        keep: &dyn Fn(&str) -> bool,
+    ) -> (Vec<Resolved>, Vec<(Resolved, String)>) {
+        let (mut people, mut labels) = (Vec::new(), Vec::new());
+        for (r, group) in resolve_groups(&self.accumulated, min_votes) {
+            match self.label_of(&r, &group).filter(|_| !keep(&r.name)) {
+                Some(label) => labels.push((r, label)),
+                None => people.push(r),
+            }
+        }
+        (people, labels)
+    }
+
+    /// The label a contact is a part of: what one frame alone read is so by
+    /// its letters ([`cut_label`]); else the burst's other frames - as many
+    /// as read the contact, or more - read the label itself there, and no
+    /// frame read both. Two plates are both read in one frame sooner or
+    /// later; one plate never is.
+    fn label_of(&self, r: &Resolved, group: &[Reading]) -> Option<String> {
+        if r.votes == 1
+            && let Some(l) = cut_label(&r.name)
+        {
+            return Some(l.to_string());
+        }
+        let there: Vec<&Reading> = self
+            .labels
+            .iter()
+            .filter(|l| {
+                let far = range_tolerance(l.range_km.max(r.range_km));
+                part_of_label(&r.name, &l.name) && (l.range_km - r.range_km).abs() <= far
+            })
+            .collect();
+        let label: BTreeSet<usize> = there.iter().map(|l| l.frame).collect();
+        let name: BTreeSet<usize> = group.iter().map(|g| g.frame).collect();
+        (!label.is_empty() && label.len() >= name.len() && label.is_disjoint(&name))
+            .then(|| there[0].name.clone())
+    }
 }
 
 #[cfg(test)]
@@ -370,6 +430,85 @@ mod tests {
             name_box: Rect::new(10, 20, 30, 8),
             range_box: Rect::new(12, 30, 26, 8),
         }
+    }
+
+    /// A burst of frames, each its plates' (name, km).
+    fn burst(frames: &[&[(&str, f64)]], listed: &dyn Fn(&str) -> bool) -> Burst {
+        let mut b = Burst::default();
+        for f in frames {
+            let plates: Vec<Contact> = f.iter().map(|&(n, km)| contact(n, Some(km))).collect();
+            b.tally(&plates, listed);
+        }
+        b
+    }
+
+    fn names(b: &Burst, keep: &dyn Fn(&str) -> bool) -> Vec<String> {
+        b.people(1, keep).0.into_iter().map(|r| r.name).collect()
+    }
+
+    #[test]
+    fn a_label_the_other_frames_read_is_no_contact() {
+        let nobody = |_: &str| false;
+        // One plate over three frames, read short in one of them.
+        let b = burst(
+            &[
+                &[("LORVILLE", 50.0)],
+                &[("LORV", 50.1)],
+                &[("LORVILLE", 50.1)],
+            ],
+            &nobody,
+        );
+        assert_eq!(b.resolve(1).len(), 1, "the Python's vote takes it");
+        let (people, labels) = b.people(1, &nobody);
+        assert!(people.is_empty(), "{people:?}");
+        assert_eq!(
+            (labels[0].0.name.as_str(), &*labels[0].1),
+            ("LORV", "LORVILLE")
+        );
+        assert_eq!(names(&b, &|n| n == "LORV"), ["LORV"], "kept when told to");
+        // Both in one frame: two plates.
+        let two = burst(
+            &[&[("LORVILLE", 50.0), ("LORV", 50.1)], &[("LORVILLE", 50.0)]],
+            &nobody,
+        );
+        assert_eq!(names(&two, &nobody), ["LORV"]);
+        // Read by more frames than the label, or somewhere else.
+        let more = burst(
+            &[&[("LORV", 50.0)], &[("LORV", 50.1)], &[("LORVILLE", 50.0)]],
+            &nobody,
+        );
+        assert_eq!(names(&more, &nobody), ["LORV"]);
+        let far = burst(&[&[("LORVILLE", 50.0)], &[("LORV", 3.0)]], &nobody);
+        assert_eq!(names(&far, &nobody), ["LORV"]);
+        // A name whose start is a label: read short twice, whole once.
+        let short = burst(
+            &[
+                &[("DIAMOND", 2.0)],
+                &[("DIAMONDBACK", 2.0)],
+                &[("DIAMOND", 2.0)],
+            ],
+            &nobody,
+        );
+        assert_eq!(names(&short, &nobody), ["DIAMONDBACK"]);
+    }
+
+    #[test]
+    fn a_word_a_player_could_choose_needs_two_frames() {
+        let nobody = |_: &str| false;
+        for one in ["ANVIL", "ORIGI", "BEXALI", "_WRECKAGE"] {
+            let b = burst(&[&[(one, 0.7)], &[], &[]], &nobody);
+            assert!(names(&b, &nobody).is_empty(), "{one}");
+            assert_eq!(names(&b, &|n| n == one), [one], "on a list");
+            let b = burst(&[&[(one, 0.7)], &[(one, 0.7)], &[]], &nobody);
+            assert_eq!(names(&b, &nobody), [one], "two frames read it alike");
+        }
+        // Any other name needs one frame, as ever.
+        let b = burst(&[&[("OTTERLY", 0.7)], &[], &[]], &nobody);
+        assert_eq!(names(&b, &nobody), ["OTTERLY"]);
+        // A handle on a list that is shaped like a damaged serial counts.
+        let b = burst(&[&[("P-9695-PW", 0.7)]], &|n| n == "P-9695-PW");
+        assert_eq!(names(&b, &nobody), ["P-9695-PW"]);
+        assert!(b.discarded.is_empty());
     }
 
     #[test]

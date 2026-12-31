@@ -115,6 +115,8 @@ pub struct Reading {
     pub range_km: f64,
     pub cx: f64,
     pub cy: f64,
+    /// The frame of the burst it was read in, from 0.
+    pub frame: usize,
 }
 
 /// A contact, voted.
@@ -214,14 +216,23 @@ pub fn vote(group: &[Reading]) -> Resolved {
 /// Cluster, then vote; most votes first, then nearest. Contacts read once
 /// stay when their cluster had `min_votes` readings.
 pub fn resolve(readings: &[Reading], min_votes: usize) -> Vec<Resolved> {
-    let mut out: Vec<Resolved> = cluster(readings).iter().map(|g| vote(g)).collect();
-    out.sort_by(|a, b| {
+    let groups = resolve_groups(readings, min_votes);
+    groups.into_iter().map(|(r, _)| r).collect()
+}
+
+/// [`resolve`], each contact with the readings behind it.
+pub fn resolve_groups(readings: &[Reading], min_votes: usize) -> Vec<(Resolved, Vec<Reading>)> {
+    let mut out: Vec<(Resolved, Vec<Reading>)> = cluster(readings)
+        .into_iter()
+        .map(|g| (vote(&g), g))
+        .collect();
+    out.sort_by(|(a, _), (b, _)| {
         b.votes.cmp(&a.votes).then(
             a.range_km
                 .partial_cmp(&b.range_km)
                 .unwrap_or(std::cmp::Ordering::Equal),
         )
     });
-    out.retain(|r| r.votes >= min_votes || r.total >= min_votes);
+    out.retain(|(r, _)| r.votes >= min_votes || r.total >= min_votes);
     out
 }
