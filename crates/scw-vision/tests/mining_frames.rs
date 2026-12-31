@@ -15,6 +15,11 @@ use scw_vision::{Image, Rect};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
+/// IRIS's own table, without the rocks of Nyx I that it doesn't have.
+fn iris_table() -> MiningTable {
+    MiningTable::parse(scw_vision::mining::table::IRIS_TEXT)
+}
+
 fn data() -> Option<PathBuf> {
     let dir = PathBuf::from(std::env::var_os("SCW_PARITY_DATA")?).join("mining");
     dir.join("iris_frames.json").is_file().then_some(dir)
@@ -176,7 +181,7 @@ fn iris_reads_the_scanner_the_same() {
     let s = &reader.settings;
     let (mut ok, mut bad, mut locks, mut signals) = (0, Vec::new(), 0, 0);
     let mut worst = 0f64;
-    let table = MiningTable::embedded();
+    let table = iris_table();
     let mut snapped: Vec<String> = Vec::new();
     let started = std::time::Instant::now();
     let (mut t_search, mut t_read) = (0f64, 0f64);
@@ -268,7 +273,7 @@ fn the_tracker_names_the_signals() {
         .filter(|n| n.ends_with(".png"))
         .collect();
     names.sort();
-    let mut tracker = MiningTracker::new(MiningSettings::default(), MiningTable::embedded());
+    let mut tracker = MiningTracker::new(MiningSettings::default(), iris_table());
     let mut shown = std::collections::BTreeSet::new();
     for name in &names {
         // burst_HHMMSS_i.png: the time of day, plus 0.1 s a frame
@@ -365,7 +370,7 @@ fn the_tracker_follows_iris() {
                 settings.confident_margin = x.trim().parse().unwrap();
             }
         }
-        let mut tracker = MiningTracker::new(settings, MiningTable::embedded());
+        let mut tracker = MiningTracker::new(settings, iris_table());
         let (mut locks, mut reads, mut ends, mut bad) = (0, 0, 0, 0);
         let mut labels: Vec<String> = Vec::new();
         let mut places = std::collections::BTreeSet::new();

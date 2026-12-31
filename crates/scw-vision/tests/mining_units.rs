@@ -20,6 +20,11 @@ use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+/// IRIS's own table, without the rocks of Nyx I that it doesn't have.
+fn iris_table() -> MiningTable {
+    MiningTable::parse(scw_vision::mining::table::IRIS_TEXT)
+}
+
 fn load(name: &str) -> Value {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
@@ -213,10 +218,7 @@ fn tables() {
         }
     }
     report("tables", bad, texts.len());
-    assert_eq!(
-        MiningTable::embedded().version.as_deref(),
-        Some("2026-11-01")
-    );
+    assert_eq!(iris_table().version.as_deref(), Some("2026-11-01"));
     assert!(!MiningTable::is_outdated(Some(
         scw_vision::mining::table::EMBEDDED_TEXT
     )));
@@ -229,7 +231,7 @@ fn tables() {
 #[test]
 fn table_snapping() {
     let (input, want) = cases();
-    let table = MiningTable::embedded();
+    let table = iris_table();
     let settings = MiningSettings::default();
     let mut bad = Vec::new();
     let list = input["snaps"].as_array().unwrap();
@@ -295,7 +297,7 @@ fn fusing_reads() {
 #[test]
 fn the_label_over_reads() {
     let (input, want) = cases();
-    let table = MiningTable::embedded();
+    let table = iris_table();
     let settings = MiningSettings::default();
     let mut bad = Vec::new();
     let list = input["label_states"].as_array().unwrap();
@@ -426,7 +428,7 @@ fn label_colours() {
 #[test]
 fn locking_and_confidence() {
     let (input, want) = cases();
-    let table = MiningTable::embedded();
+    let table = iris_table();
     let settings = MiningSettings::default();
     let mut bad = Vec::new();
     let list = input["from_lock"].as_array().unwrap();

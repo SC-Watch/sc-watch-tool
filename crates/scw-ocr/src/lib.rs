@@ -7,12 +7,15 @@
 //!
 //! Used for chat reads, and by the legacy OCR reader for players who keep
 //! the game's HDR on (PORT.md, "OCR (phase 5)"). Never on IRIS's plates.
+//! And, while SC Watch MFD asks, for the mining HUD's results ([`panel`]).
 
 pub mod chat;
 pub mod det;
 pub mod fill;
+pub mod gear;
 pub mod geom;
 pub mod legacy;
+pub mod panel;
 pub mod rec;
 
 use std::sync::Arc;
@@ -85,14 +88,17 @@ impl Ocr {
     /// Answers only with characters of `allowed` (and the blank): the
     /// other classes count as never seen.
     pub fn only_chars(mut self, allowed: &str) -> Self {
-        self.classes = Some(
-            self.chars
-                .iter()
-                .enumerate()
-                .map(|(i, c)| i == 0 || c.chars().all(|ch| allowed.contains(ch)))
-                .collect(),
-        );
+        self.classes = Some(self.classes_of(allowed));
         self
+    }
+
+    /// Which classes are the blank or a character of `allowed`.
+    pub fn classes_of(&self, allowed: &str) -> Vec<bool> {
+        self.chars
+            .iter()
+            .enumerate()
+            .map(|(i, c)| i == 0 || c.chars().all(|ch| allowed.contains(ch)))
+            .collect()
     }
 
     /// Runs on `n` threads of its own rather than one per core (the game
@@ -158,6 +164,25 @@ impl Ocr {
         crops: &[Image<u8>],
         order: &[usize],
     ) -> Result<Vec<(String, f64)>, String> {
+        self.recognize_as(crops, order, self.classes.as_deref())
+    }
+
+    /// As [`Self::recognize`], answering only with `classes` (see
+    /// [`Self::classes_of`]).
+    pub fn recognize_classes(
+        &self,
+        crops: &[Image<u8>],
+        classes: Option<&[bool]>,
+    ) -> Result<Vec<(String, f64)>, String> {
+        self.recognize_as(crops, &rec::order(crops), classes)
+    }
+
+    fn recognize_as(
+        &self,
+        crops: &[Image<u8>],
+        order: &[usize],
+        only: Option<&[bool]>,
+    ) -> Result<Vec<(String, f64)>, String> {
         let mut out = vec![(String::new(), 0.0); crops.len()];
         for batch in order.chunks(rec::BATCH) {
             let mut max_ratio = 0f64;
@@ -186,12 +211,7 @@ impl Ocr {
             let per = shape[1] * classes;
             let v = t.to_vec();
             for (k, &i) in batch.iter().enumerate() {
-                out[i] = rec::decode_only(
-                    &v[k * per..(k + 1) * per],
-                    classes,
-                    &self.chars,
-                    self.classes.as_deref(),
-                );
+                out[i] = rec::decode_only(&v[k * per..(k + 1) * per], classes, &self.chars, only);
             }
         }
         Ok(out)

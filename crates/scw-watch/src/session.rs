@@ -475,7 +475,8 @@ impl Session {
     /// The mining overlay's turn: its key, then - when a grab is due - the
     /// part of the screen it wants, read. `frame` is a whole frame the
     /// session already has (the always-on loop's); without one, only the
-    /// part is captured.
+    /// part is captured. And, while SC Watch MFD asks for it, the part with
+    /// the rock's values, for a reader of its own.
     fn mining_tick(&mut self, frame: Option<&Image<u8>>) {
         let Some(mut m) = self.mining.take() else {
             return;
@@ -498,6 +499,29 @@ impl Session {
             self.p
                 .log
                 .event("mining", &[("event", json!("fov")), ("text", json!(msg))]);
+        }
+        if let Some(msg) = m.poll_rock(now) {
+            self.con().say(&format!("  {msg}"));
+            self.p
+                .log
+                .event("mining", &[("event", json!("mfd")), ("text", json!(msg))]);
+        }
+        let size = match frame {
+            Some(f) => Some((f.width as i32, f.height as i32)),
+            None => m.size,
+        };
+        if let Some((w, h)) = size
+            && let Some((read, r)) = m.wanted_rock(now, w, h)
+        {
+            let part = match frame {
+                Some(f) => {
+                    scw_capture::crop(f, r.x as usize, r.y as usize, r.w as usize, r.h as usize)
+                }
+                None => self.p.frames.grab_region(r),
+            };
+            if let Some(part) = part {
+                m.feed_rock(read, part, r, h);
+            }
         }
         if m.due(now) {
             if let Some(msg) = m.reload_table(now) {

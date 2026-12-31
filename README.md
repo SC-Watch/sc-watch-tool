@@ -10,6 +10,23 @@ Windows and Linux.
 
 ---
 
+## New in 0.7.0
+
+**"Can I break it" fills itself in on SC Watch MFD.** With the
+[mining overlay](#the-mining-overlay) on and
+[SC Watch MFD](https://github.com/SC-Watch/sc-watch-mfd) 0.10.0 or later
+running, sc-watch also reads the mining HUD's results panel - the rock's name,
+mass, resistance and instability - and, in ships with one laser, the laser and
+its modules. The MFD says from that whether your laser breaks the rock. Nothing
+to type and nothing to set, and without the MFD none of it runs.
+
+**The rocks of Nyx I have names.** They show about half the usual signal: gold
+is 1,782 there and 3,585 anywhere else. Where one rock here shows what two show
+there, the label says both: "Copper 1x / 2x".
+
+Both are what SC-Watch Mining Overlay 0.4.0 does, so it no longer matters which
+of the two you run.
+
 ## New in 0.6.2
 
 **A picked name stays in the audit box.** The window is drawn again whenever
@@ -1051,8 +1068,8 @@ worse. Widen **Focused box size** if your targets sit off-centre.
 
 Off until you turn it on (**Settings → Mining overlay**). Scan a rock in game
 and a label just under the scanner's signal says what it is - the rock and how
-many, "Hephaestanite 4x" - from IRIS's table of signals (your copy is
-`mining.txt` in the data folder). It reads the signal with IRIS 2.4.0's two
+many, "Hephaestanite 4x" - from IRIS's table of signals and the rocks of Nyx I
+(your copy is `mining.txt` in the data folder). It reads the signal with IRIS 2.4.0's two
 networks and follows it as your head turns, tilted as the HUD is.
 
 It is a click-through window above the game, so the game must be borderless
@@ -1072,6 +1089,15 @@ Linux, the temporary folder on Windows), for
 MINING page then shows what is in the rock by itself. The file holds the
 number, the time and this program's name, and goes when the overlay is paused
 or stops. Nothing is sent anywhere.
+
+**Can I break it?** While SC Watch MFD 0.10.0 or later runs and you sit in a
+mining ship, sc-watch also reads the mining HUD's results panel and puts the
+rock's name, mass, resistance, instability and the game's own verdict in that
+file, and in ships with one laser also the laser and modules the HUD names. The
+MFD works out from that whether your laser breaks the rock. It asks for it with
+a file of its own beside this one (`ask.json`); without the MFD none of this
+runs. It was tried with the HUDs of the Golem and the MOLE, in the pilot's seat
+and in a turret; other ships may draw theirs differently.
 
 ## Keys, joysticks and combinations
 

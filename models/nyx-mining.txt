@@ -1,0 +1,19 @@
+
+# The rocks of Nyx I, new in Star Citizen 5.0: the same ores under about half the usual signal, so that two of them can show what
+# one shows elsewhere ("Copper 1x / 2x"). IRIS's table doesn't have them yet. Source: the game's own data for 5.0.0.
+# IRIS mining data 2026-11-01 and Nyx I 2026-12-31
+
+1,600/Savrilium/2
+1,770/Beryl/4
+1,782/Gold/4
+1,800/Bexalite/4
+1,912/Laranite/5
+1,920/Aslarite/5
+1,927/Titanium/5
+1,942/Agricium/5
+1,950/Torite/5
+2,090/Hephaestanite/6
+2,098/Tin/6
+2,105/Quartz/6
+2,120/Copper/6
+2,142/Aluminium/6

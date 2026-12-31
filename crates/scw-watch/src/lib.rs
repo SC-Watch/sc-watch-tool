@@ -17,6 +17,7 @@ pub mod live;
 pub mod mining;
 pub mod program;
 pub mod recent;
+pub mod rock;
 pub mod session;
 pub mod share;
 pub mod sightings;

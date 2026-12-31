@@ -51,6 +51,11 @@ use scw_vision::signal::{
 use scw_vision::{Image, Rect};
 use serde_json::{Value, json};
 
+/// IRIS's own table, without the rocks of Nyx I that it doesn't have.
+fn iris_table() -> MiningTable {
+    MiningTable::parse(scw_vision::mining::table::IRIS_TEXT)
+}
+
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/signal")
 }
@@ -330,7 +335,7 @@ fn check_looks(name: &str, tau: f64) {
 /// bench's looks mode): how many found a box, and how many read one.
 fn check_looks_in(name: &str, root: &Path, list: &Path, want: &Path, tau: f64) -> (usize, usize) {
     let m = signal::models();
-    let table = MiningTable::embedded();
+    let table = iris_table();
     let want = jsonl(want);
     let list = lines(list);
     assert_eq!(want.len(), list.len());
@@ -848,7 +853,7 @@ fn number_ends_as_iris_finds_them() {
 #[test]
 fn symbols_picked_as_iris_picks_them() {
     let s = MiningSettings::default();
-    let table = MiningTable::embedded();
+    let table = iris_table();
     check_units("pick", |case| {
         steps(case)
             .iter()
@@ -979,7 +984,7 @@ fn colours_as_iris_blends_them() {
 #[test]
 fn label_values_as_iris_shows_them() {
     let s = MiningSettings::default();
-    let table = MiningTable::embedded();
+    let table = iris_table();
     check_units("label", |case| {
         let start = case["value"].as_i64().map(|v| v as i32);
         let mut state = MiningLabelState::new(
@@ -1222,7 +1227,7 @@ fn check_track(name: &str, sequence: &Path, want: &Path, crops: Option<&Path>) -
     assert_eq!(h.len(), 4, "a clip with its own tracking boundary");
     let (ww, wh, interval, fov) = (i(h[0]), i(h[1]), f(h[2]), f(h[3]));
     let want = jsonl(want);
-    let mut tracker = MiningTracker::new(MiningSettings::default(), &m, MiningTable::embedded());
+    let mut tracker = MiningTracker::new(MiningSettings::default(), &m, iris_table());
     tracker.game_fov_degrees = fov;
     let empty = || {
         let p = dir.join("seq_empty.png");

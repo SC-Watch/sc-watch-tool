@@ -71,7 +71,7 @@
     "label": "Mining overlay",
     "type": "choice",
     "default": "off",
-    "help": "Finds the mining scanner's signal box in the HUD, follows it as your head turns, reads its number and draws what it is just under it, tilted as the HUD is: the rock and how many, from IRIS's table of signals (your copy: mining.txt in the data folder). IRIS 2.4's reader - two small networks, one finding the signal's map pin and where its number ends, one reading the number - and its tracking. A click-through window over the game, which needs borderless windowed. 'off' runs none of it: nothing read, nothing captured for it, no window.",
+    "help": "Finds the mining scanner's signal box in the HUD, follows it as your head turns, reads its number and draws what it is just under it, tilted as the HUD is: the rock and how many, from IRIS's table of signals and the rocks of Nyx I (your copy: mining.txt in the data folder). IRIS 2.4's reader - two small networks, one finding the signal's map pin and where its number ends, one reading the number - and its tracking. A click-through window over the game, which needs borderless windowed. While SC Watch MFD runs, it also reads the rock's mass, resistance and instability for it. 'off' runs none of it: nothing read, nothing captured for it, no window.",
     "choices": [
      "off",
      "on"

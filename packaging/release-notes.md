@@ -1,12 +1,12 @@
-The name you pick in the audit window stays put, the chat key no longer misses
-a quick press, and less junk gets in among the names.
+"Can I break it" on SC Watch MFD now fills itself in from sc-watch's own mining
+overlay, and the rocks of Nyx I have names.
 
 ## Download
 
-- **Windows:** `sc-watch-0.6.2-windows-x86_64.zip`. Unpack it anywhere and
+- **Windows:** `sc-watch-0.7.0-windows-x86_64.zip`. Unpack it anywhere and
   double-click **sc-watch.exe**.
 - **Linux** (KDE Plasma and other desktops, Bazzite included):
-  `sc-watch-0.6.2-linux-x86_64.tar.gz`. Unpack it in your home folder and
+  `sc-watch-0.7.0-linux-x86_64.tar.gz`. Unpack it in your home folder and
   double-click **sc-watch**, or run `./sc-watch` in a terminal. It needs
   glibc 2.39 or newer.
 
@@ -17,46 +17,40 @@ an unrecognised publisher - choose *More info*, then *Run anyway*.
 
 ## What is new
 
-- **A picked name stays in the audit box.** The window is drawn again whenever
-  new reads come in, and that emptied the box before you could press
-  **confirm**. What you picked or typed now stays. A click on **confirm** that
-  new reads interrupted was lost as well; it counts now.
-- **The chat key no longer misses a quick press.** With the always-on trigger
-  it was only looked at between reads, and each new contact's read takes a
-  second, so in a busy place a tap was missed more often than not. It is
-  listened to all the time now; a press during a read reads the chat right
-  after it.
-- **A joystick key whose stick is not there is told.** A stick's number
-  (`joy3`) can change when one is plugged in or out, or after a restart of the
-  computer. The console says when a key's stick is missing, and the session
-  log names every stick with its number. **detect** in Settings binds the key
-  anew.
-- **Less junk among the names.** The rules were tuned on the logs of twelve
-  real sessions, 37,731 reads. Run over those logs again, they raise half the
-  audits, 176 instead of 352, and every name that was read well is still there:
-  - Serials of abandoned ships that lost a letter, or have a strange sign
-    before them, are no longer taken for players.
-  - Neither is a label that a single frame read in part, like `WRECKA` or
-    `ORIGI`. A player really called that is read alike by two frames, and
-    stays.
-  - `_STARWEAVER` or `TARWEAVER`, read by a single frame, is `STARWEAVER` when
-    that name was read well three times this session.
-  - A name cut short just before the whole name was read becomes a sighting of
-    the whole name, instead of a contact of its own with an audit.
-- **Your own lists win.** A handle you reported, or that is on a watchlist or
-  a flagged org's roster, counts as a player whatever it looks like.
-- **The session log says what was taken for what** (`label`, `completed`,
-  `completed_later`), so a mistake can be found and put right.
+- **The rock's values for SC Watch MFD.** With the mining overlay on and
+  [SC Watch MFD](https://github.com/SC-Watch/sc-watch-mfd) 0.10.0 or later
+  running, sc-watch reads the mining HUD's results panel: the rock's name,
+  mass, resistance and instability, and the game's own word for how hard it is.
+  In ships with one laser it also reads the laser and its modules. The MFD's
+  MINING page then says whether your laser breaks the rock. Nothing to type,
+  nothing to set.
+  - It is only read while the MFD runs and you sit in a mining ship. Without
+    the MFD, the mining overlay does what it always did.
+  - It was tried with the HUDs of the Golem and the MOLE, in the pilot's seat
+    and in a turret. Other ships may draw theirs differently. If yours isn't
+    read, a full-size screenshot of the panel in
+    [Issues](https://github.com/SC-Watch/sc-watch-tool/issues) helps.
+  - With the always-on reading, a read of a player's name goes first, so in a
+    busy place the values can take a little longer.
+  - Nothing is sent anywhere: it goes into the same small file on your computer
+    as the scan number.
+- **The rocks of Nyx I.** They are new in Star Citizen 5.0 and show about half
+  the usual signal: gold is 1,782 there and 3,585 anywhere else. All 14 have
+  names now. Two of them can show what one rock shows elsewhere; the label then
+  says both, as in **Copper 1x / 2x**.
+  - `mining.txt` in the data folder gets them by itself, unless you edited it.
+    Then the console says so: delete the file to get the new table.
 
-What is already in your audit queue stays there: **clear selected** and
-**clear all** empty it.
+[SC-Watch Mining Overlay](https://github.com/SC-Watch/SC-Watch-Mining-Overlay)
+0.4.0 does the same, for whoever wants the mining overlay without the rest of
+sc-watch.
 
-These are all the changes since 0.6.1. For what came before, see
-[its notes](https://github.com/SC-Watch/sc-watch-tool/releases/tag/v0.6.1).
+These are all the changes since 0.6.2. For what came before, see
+[its notes](https://github.com/SC-Watch/sc-watch-tool/releases/tag/v0.6.2).
 
 ## Upgrading
 
-From 0.4.0 or later: close sc-watch and unpack 0.6.2 into a new folder, then
+From 0.4.0 or later: close sc-watch and unpack 0.7.0 into a new folder, then
 copy the old folder's `data` folder into it (or unpack it over the old
 folder: `data` is not in the download, so yours is kept).
 

@@ -948,6 +948,18 @@ The steps, each checked before the next:
    user's frames have hundreds of rock combinations each) get no label, as
    in IRIS.
 
+Not IRIS either, since 0.7.0 (both from SC-Watch Mining Overlay 0.4.0, which
+has the same modules):
+
+- **The rocks of Nyx I** (`models/nyx-mining.txt`), put behind IRIS's table in
+  the one built in. IRIS's own (`table::IRIS_TEXT`) stays verbatim, and the
+  comparisons with IRIS use that one. A `mining.txt` that is IRIS's to the
+  byte is replaced; an edited one stays and is named as older.
+- **The rock's values for SC Watch MFD** (`scw-ocr::panel`, `scw-ocr::gear`,
+  `scw-watch::rock`): the HUD's results panel, and the laser and modules it
+  names, read with the chat's OCR models on a thread of their own, only while
+  the MFD asks (`ask.json` beside `scan.json`).
+
 Credit: IRIS's mining reader, digit shapes and table are on the licence
 page (`about.hbs`) with its name reader.
 

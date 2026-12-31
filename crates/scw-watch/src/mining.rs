@@ -11,8 +11,10 @@
 //! or, where there is no window yet, said in the console.
 //!
 //! Off unless the setting `mining` is on; `mining_key` pauses and resumes
-//! it. The table is IRIS's, written to the data folder as mining.txt the
-//! first time so it can be edited, and read again when it changes. The
+//! it. The table is IRIS's and the rocks of Nyx I, written to the data folder
+//! as mining.txt the first time so it can be edited, and read again when it
+//! changes. While SC Watch MFD asks, the mining HUD's results are read for it
+//! too ([`crate::rock`]). The
 //! game's field of view, which tilts the HUD, is read from its
 //! attributes.xml as IRIS reads it ([`crate::gamefov`]).
 
@@ -21,7 +23,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use scw_store::board::Board;
-use scw_vision::mining::table::{EMBEDDED_TEXT, MiningTable};
+use scw_vision::mining::table::{EMBEDDED_TEXT, IRIS_TEXT, MiningTable};
 use scw_vision::signal::tracker::MiningEvent;
 use scw_vision::signal::warp::{self, LabelSnap, LabelSprite};
 use scw_vision::signal::{
@@ -30,7 +32,8 @@ use scw_vision::signal::{
 use scw_vision::{Image, Rect};
 
 use crate::gamefov::GameFov;
-use crate::share::Share;
+use crate::rock::{Read, RockWatch};
+use crate::share::{Scan, Share};
 use crate::sinks::Console;
 
 /// A table file larger than this is not read (IRIS's limit).
@@ -327,18 +330,24 @@ pub struct MiningRun {
     board: Option<Arc<Board>>,
     /// Where other programs read the number (SC Watch MFD).
     share: Option<Share>,
+    /// The rock itself and the laser on it, read when they ask for it.
+    rock: RockWatch,
 }
 
 impl MiningRun {
-    /// With IRIS's table, written to `table_path` first when there is no
-    /// file there to edit.
+    /// With the table built in, written to `table_path` first when there is
+    /// no file there to edit, or IRIS's that nobody edited.
     pub fn new(
         view: Box<dyn MiningView>,
         models: &MiningModels,
         table_path: PathBuf,
         key: Option<String>,
     ) -> Self {
-        if !table_path.exists() {
+        let untouched = || {
+            std::fs::read_to_string(&table_path)
+                .is_ok_and(|text| text.replace("\r\n", "\n") == IRIS_TEXT)
+        };
+        if !table_path.exists() || untouched() {
             if let Some(dir) = table_path.parent() {
                 let _ = std::fs::create_dir_all(dir);
             }
@@ -363,6 +372,7 @@ impl MiningRun {
             key,
             board: None,
             share: None,
+            rock: RockWatch::new(None),
         }
     }
 
@@ -379,16 +389,48 @@ impl MiningRun {
         self.tracker.read_hz = read;
     }
 
-    /// Tells other programs the number from now on ([`crate::share`]).
+    /// Tells other programs the number from now on ([`crate::share`]), and
+    /// what the HUD says of the rock when they ask for it.
     pub fn set_share(&mut self, share: Option<Share>) {
+        self.rock = RockWatch::new(share.as_ref().map(Share::ask));
         self.share = share;
+    }
+
+    /// Looks whether the rock is asked for, and takes what was read of it; a
+    /// line to say when there is one.
+    pub fn poll_rock(&mut self, now: f64) -> Option<String> {
+        if !self.active {
+            return None;
+        }
+        self.rock.poll(now).map(|m| format!("mining: {m}"))
+    }
+
+    /// The part of a `width` x `height` screen to read the rock in now, when
+    /// it is asked for and time to.
+    pub fn wanted_rock(&self, now: f64, width: i32, height: i32) -> Option<(Read, Rect)> {
+        if !self.active {
+            return None;
+        }
+        self.rock.wanted(now, width, height)
+    }
+
+    /// That part, of a screen `height` lines tall: read beside the rest, on a
+    /// thread of its own.
+    pub fn feed_rock(&mut self, read: Read, part: Image<u8>, region: Rect, height: i32) {
+        self.rock.feed(read, part, region, height);
     }
 
     /// The number of the signal locked, once it is read for sure (one that
     /// is not in the table takes a few more reads).
     fn tell(&mut self) {
         if let Some(s) = &mut self.share {
-            s.tell(self.tracker.locked().and_then(|l| l.value));
+            let asked = self.rock.asked();
+            s.tell(&Scan {
+                signal: self.tracker.locked().and_then(|l| l.value),
+                asked,
+                rock: self.rock.rock().filter(|_| asked).cloned(),
+                gear: self.rock.gear().filter(|_| asked).cloned(),
+            });
         }
     }
 
@@ -520,6 +562,7 @@ impl MiningRun {
         self.active = !self.active;
         if !self.active {
             self.tracker.reset();
+            self.rock.forget();
             self.set_shown(None);
         }
         if !self.active
@@ -773,6 +816,73 @@ mod tests {
         drop(run);
         assert!(!file.exists(), "stopped");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_rock_is_read_only_while_the_mfd_asks_for_it() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (mut run, dir) = run("rock", &seen);
+        let file = dir.join("scan.json");
+        run.set_share(Some(Share::at(file.clone())));
+        let told = |run: &mut MiningRun, now: f64| {
+            run.share.as_mut().unwrap().quiet();
+            run.retry(now);
+            std::fs::read_to_string(&file).unwrap()
+        };
+        assert_eq!(run.poll_rock(0.0), None);
+        assert_eq!(run.wanted_rock(0.0, 2560, 1440), None);
+        assert!(!told(&mut run, 0.0).contains("\"rock\""), "nobody asks");
+
+        let at = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
+        let ask = format!(
+            "{{\"format\":1,\"program\":\"SC Watch MFD\",\"wants\":[\"rock\"],\"at\":{at}}}"
+        );
+        std::fs::write(dir.join("ask.json"), ask).unwrap();
+        let said = run.poll_rock(1.0).unwrap();
+        assert!(said.starts_with("mining: SC Watch MFD runs"), "{said}");
+        assert!(told(&mut run, 1.0).contains("\"rock\":null"));
+        // The right half of the HUD first; the reader has nothing to find.
+        let (read, r) = run.wanted_rock(1.0, 2560, 1440).unwrap();
+        assert!(r.x > 640 && r.w >= 1280, "{r:?}");
+        run.feed_rock(read, Image::new(r.w as usize, r.h as usize, 3), r, 1440);
+        assert_eq!(run.wanted_rock(1.0, 2560, 1440), None, "it is being read");
+
+        run.toggle();
+        assert_eq!(run.poll_rock(5.0), None, "paused");
+        assert_eq!(run.wanted_rock(5.0, 2560, 1440), None);
+        assert!(!file.exists());
+        run.toggle();
+        std::fs::remove_file(dir.join("ask.json")).unwrap();
+        assert!(run.poll_rock(6.0).unwrap().ends_with("only the label"));
+        assert!(!told(&mut run, 6.0).contains("\"rock\""));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_older_table_is_replaced_unless_someone_edited_it() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let d = dir("older");
+        std::fs::create_dir_all(&d).unwrap();
+        let path = d.join("mining.txt");
+        let models = models().unwrap();
+        let start = |text: &str| {
+            std::fs::write(&path, text).unwrap();
+            let view = Box::new(Seen(seen.clone()));
+            let mut run = MiningRun::new(view, &models, path.clone(), None);
+            let said = run.reload_table(0.0).unwrap();
+            (std::fs::read_to_string(&path).unwrap(), said)
+        };
+        let (text, said) = start(IRIS_TEXT);
+        assert_eq!(text, EMBEDDED_TEXT);
+        assert_eq!(said, "mining: using mining.txt (43 resources)");
+        let edited = format!("{IRIS_TEXT}1,234/Mine/1\n");
+        let (text, said) = start(&edited);
+        assert_eq!(text, edited);
+        assert!(said.contains("older than the table built in"), "{said}");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
